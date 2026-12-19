@@ -1,0 +1,280 @@
+/* -*-c++-*- OpenSceneGraph - Copyright (C) 1998-2006 Robert Osfield
+ *
+ * This library is open source and may be redistributed and/or modified under
+ * the terms of the OpenSceneGraph Public License (OSGPL) version 0.0 or
+ * (at your option) any later version.  The full license is in LICENSE file
+ * included with this distribution, and on the openscenegraph.org website.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * OpenSceneGraph Public License for more details.
+*/
+
+#pragma once
+
+#include <osg/Math>
+
+namespace osg {
+
+/** General purpose float pair. Uses include representation of
+  * texture coordinates.
+  * No support yet added for float * Vec2f - is it necessary?
+  * Need to define a non-member non-friend operator* etc.
+  * BTW: Vec2f * float is okay
+*/
+
+class Vec2f
+{
+    public:
+
+        /** Type of Vec class.*/
+        typedef float value_type;
+
+        /** Number of vector components. */
+        static const int num_components = 2;
+
+        /** Vec member varaible. */
+ 		union {
+			struct {
+				W<value_type> x,y;
+			};
+		    value_type _v[2];
+		};
+
+
+        Vec2f() {_v[0]=0.0; _v[1]=0.0;}
+        Vec2f(value_type x,value_type y) { _v[0]=x; _v[1]=y; }
+		explicit Vec2f(const value_type *v){_v[0]=v[0]; _v[1]=v[1];}
+
+
+        OSG_FORCEINLINE bool operator == (const Vec2f& v) const { return _v[0]==v._v[0] && _v[1]==v._v[1]; }
+
+        OSG_FORCEINLINE bool operator != (const Vec2f& v) const { return _v[0]!=v._v[0] || _v[1]!=v._v[1]; }
+
+        OSG_FORCEINLINE bool operator <  (const Vec2f& v) const
+        {
+            if (_v[0]<v._v[0]) return true;
+            else if (_v[0]>v._v[0]) return false;
+            else return (_v[1]<v._v[1]);
+        }
+
+        OSG_FORCEINLINE value_type * ptr() { return _v; }
+        OSG_FORCEINLINE const value_type * ptr() const { return _v; }
+
+        OSG_FORCEINLINE void set( value_type x, value_type y ) { _v[0]=x; _v[1]=y; }
+		OSG_FORCEINLINE void set(const value_type *v)
+        {
+            _v[0] = v[0]; _v[1] = v[1];
+        }
+
+        OSG_FORCEINLINE value_type & operator [] (int i) { return _v[i]; }
+        OSG_FORCEINLINE value_type operator [] (int i) const { return _v[i]; }
+
+        OSG_FORCEINLINE bool valid() const { return !isNaN(); }
+        OSG_FORCEINLINE bool isNaN() const { return osg::isNaN(_v[0]) || osg::isNaN(_v[1]); }
+
+		/// Counter clockwise rotation
+ 		Vec2f rot(value_type ang)
+		{
+			value_type sinang = sinf(ang);
+			value_type cosang = cosf(ang);
+			return Vec2f(x * cosang - y * sinang, x * sinang + y * cosang);
+		}
+
+		/// Cross product
+ 		value_type operator ^ (const Vec2f& v) const { return (x*v.y-y*v.x); }
+
+        /** Dot product. */
+        OSG_FORCEINLINE value_type operator * (const Vec2f& rhs) const
+        {
+            return _v[0]*rhs._v[0]+_v[1]*rhs._v[1];
+        }
+
+        /** Multiply by scalar. */
+        OSG_FORCEINLINE const Vec2f operator * (value_type rhs) const
+        {
+            return Vec2f(_v[0]*rhs, _v[1]*rhs);
+        }
+
+        /** Unary multiply by scalar. */
+        OSG_FORCEINLINE Vec2f& operator *= (value_type rhs)
+        {
+            _v[0]*=rhs;
+            _v[1]*=rhs;
+            return *this;
+        }
+
+        /** Divide by scalar. */
+        OSG_FORCEINLINE const Vec2f operator / (value_type rhs) const
+        {
+            return Vec2f(_v[0]/rhs, _v[1]/rhs);
+        }
+
+		OSG_FORCEINLINE const Vec2f operator / (const Vec2f& rhs) const
+        {
+            return Vec2f(_v[0]/rhs._v[0], _v[1]/rhs._v[1]);
+        }
+
+        /** Unary divide by scalar. */
+        OSG_FORCEINLINE Vec2f& operator /= (value_type rhs)
+        {
+            _v[0]/=rhs;
+            _v[1]/=rhs;
+            return *this;
+        }
+
+		OSG_FORCEINLINE Vec2f& operator /= (const Vec2f& rhs)
+        {
+            _v[0]/=rhs._v[0];
+            _v[1]/=rhs._v[1];
+            return *this;
+        }
+
+        /** Binary vector add. */
+        OSG_FORCEINLINE const Vec2f operator + (const Vec2f& rhs) const
+        {
+            return Vec2f(_v[0]+rhs._v[0], _v[1]+rhs._v[1]);
+        }
+
+		OSG_FORCEINLINE const Vec2f operator + (value_type rhs) const
+        {
+            return Vec2f(_v[0]+rhs, _v[1]+rhs);
+        }
+
+        /** Unary vector add. Slightly more efficient because no temporary
+          * intermediate object.
+        */
+        OSG_FORCEINLINE Vec2f& operator += (const Vec2f& rhs)
+        {
+            _v[0] += rhs._v[0];
+            _v[1] += rhs._v[1];
+            return *this;
+        }
+
+		OSG_FORCEINLINE Vec2f& operator += (value_type rhs)
+        {
+            _v[0] += rhs;
+            _v[1] += rhs;
+            return *this;
+        }
+
+        /** Binary vector subtract. */
+        OSG_FORCEINLINE const Vec2f operator - (const Vec2f& rhs) const
+        {
+            return Vec2f(_v[0]-rhs._v[0], _v[1]-rhs._v[1]);
+        }
+
+		OSG_FORCEINLINE const Vec2f operator - (value_type rhs) const
+        {
+            return Vec2f(_v[0]-rhs, _v[1]-rhs);
+        }
+
+        /** Unary vector subtract. */
+        OSG_FORCEINLINE Vec2f& operator -= (const Vec2f& rhs)
+        {
+            _v[0]-=rhs._v[0];
+            _v[1]-=rhs._v[1];
+            return *this;
+        }
+
+		OSG_FORCEINLINE Vec2f& operator -= (value_type rhs)
+        {
+            _v[0]-=rhs;
+            _v[1]-=rhs;
+            return *this;
+        }
+
+        /** Negation operator. Returns the negative of the Vec2f. */
+        OSG_FORCEINLINE const Vec2f operator - () const
+        {
+            return Vec2f (-_v[0], -_v[1]);
+        }
+
+        /** Length of the vector = sqrt( vec . vec ) */
+        OSG_FORCEINLINE value_type length() const
+        {
+            return sqrtf( _v[0]*_v[0] + _v[1]*_v[1] );
+        }
+
+        /** Length squared of the vector = vec . vec */
+        OSG_FORCEINLINE value_type length2( void ) const
+        {
+            return _v[0]*_v[0] + _v[1]*_v[1];
+        }
+
+		OSG_FORCEINLINE value_type distance(const Vec2f &v)const{
+			return (v - *this).length();
+		}
+
+		OSG_FORCEINLINE value_type distance2(const Vec2f &v)const{
+			return (v - *this).length2();
+		}
+
+        /** Normalize the vector so that it has length unity.
+          * Returns the previous length of the vector.
+        */
+        OSG_FORCEINLINE value_type normalize()
+        {
+            value_type norm = Vec2f::length();
+            if (norm>0.0)
+            {
+                value_type inv = 1.0f/norm;
+                _v[0] *= inv;
+                _v[1] *= inv;
+            }
+            return( norm );
+        }
+
+		OSG_FORCEINLINE Vec2f ort() const {
+				return Vec2f(*this/length());
+		}
+
+		/** Calculates intersection of 2 segments.
+		  * If there is no common parts returns false and vector will be (FLT_MAX, -FLT_MAX).
+		*/
+		OSG_FORCEINLINE bool intersection(const Vec2f& v1, const Vec2f &v2)
+		{
+			set(FLT_MAX, -FLT_MAX);
+			if(v1.y < v2.x || v1.x > v2.y){
+				return false;
+			}
+
+			set(maximum(v1.x, v2.x), minimum(v1.y, v2.y));
+			return true;
+		}
+
+};    // end of class Vec2f
+
+template<typename T> Vec2f toVec2f(const T &v)
+{
+	return Vec2f(v.x, v.y);
+}
+
+/** Compute the dot product of a Vec2d and a Vec2d. */
+OSG_FORCEINLINE Vec2f::value_type dot(const Vec2f& lhs,const Vec2f& rhs)
+{
+    return lhs[0]*rhs[0]+lhs[1]*rhs[1];
+}
+
+/// per component multiplitation
+OSG_FORCEINLINE const Vec2f mult(const Vec2f& lhs, const Vec2f& rhs)
+{
+	 return Vec2f(lhs._v[0] * rhs._v[0], lhs._v[1]*rhs._v[1]);
+}
+
+OSG_FORCEINLINE osg::Vec2f mad(const osg::Vec2f& v, const osg::Vec2f& m, const osg::Vec2f& a) {
+	return mult(v, m) + a;
+}
+
+}    // end of namespace osg
+
+namespace E2
+{
+	typedef osg::Vec2f  Vector;
+}
+
+OSG_FORCEINLINE	osg::Vec2f	operator * (const float f, const class osg::Vec2f& v)
+{
+	return osg::Vec2f(f*v.x,f*v.y);
+}

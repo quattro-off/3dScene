@@ -1,0 +1,356 @@
+/* -*-c++-*- OpenSceneGraph - Copyright (C) 1998-2006 Robert Osfield
+ *
+ * This library is open source and may be redistributed and/or modified under
+ * the terms of the OpenSceneGraph Public License (OSGPL) version 0.0 or
+ * (at your option) any later version.  The full license is in LICENSE file
+ * included with this distribution, and on the openscenegraph.org website.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * OpenSceneGraph Public License for more details.
+*/
+
+#pragma once
+
+#include <osg/Vec2d>
+#include <osg/Vec3f>
+
+namespace osg {
+
+/** General purpose double triple for use as vertices, vectors and normals.
+  * Provides general math operations from addition through to cross products.
+  * No support yet added for double * Vec3d - is it necessary?
+  * Need to define a non-member non-friend operator*  etc.
+  *    Vec3d * double is okay
+*/
+
+class Vec3d
+{
+    public:
+
+        /** Type of Vec class.*/
+        typedef double value_type;
+
+        /** Number of vector components. */
+        static const int num_components = 3;
+
+		union {
+			struct {
+				W<value_type> x,y,z;
+			};
+			struct {
+				W<value_type> r,g,b;
+			};
+		    value_type _v[3];
+		};
+
+        Vec3d() { _v[0]=0.0; _v[1]=0.0; _v[2]=0.0;}
+
+        inline Vec3d(const Vec3f& vec) { _v[0]=vec._v[0]; _v[1]=vec._v[1]; _v[2]=vec._v[2];}
+
+        inline operator Vec3f() const { return Vec3f(static_cast<float>(_v[0]),static_cast<float>(_v[1]),static_cast<float>(_v[2]));}
+
+        Vec3d(value_type x,value_type y,value_type z) { _v[0]=x; _v[1]=y; _v[2]=z; }
+        Vec3d(const Vec2d& v2,value_type zz)
+        {
+            _v[0] = v2[0];
+            _v[1] = v2[1];
+            _v[2] = zz;
+        }
+		 Vec3d(value_type xx, const Vec2d& v2)
+        {
+            _v[0] = xx;
+            _v[1] = v2[0];
+            _v[2] = v2[1];
+        }
+
+		explicit Vec3d(const value_type *v){_v[0]=v[0]; _v[1]=v[1]; _v[2]=v[2];}
+
+		OSG_FORCEINLINE Vec2d xy()const{
+			return Vec2d(x, y);
+		}
+
+		OSG_FORCEINLINE Vec2d xz()const{
+			return Vec2d(x, z);
+		}
+
+		OSG_FORCEINLINE Vec3d& setXY(const osg::Vec2d &v){
+			set(v.x, v.y, 0.0);
+			return *this;
+		}
+		OSG_FORCEINLINE Vec3d& setXZ(const osg::Vec2d &v){
+			set(v.x, 0, v.y);
+			return *this;
+		}
+
+        inline bool operator == (const Vec3d& v) const { return _v[0]==v._v[0] && _v[1]==v._v[1] && _v[2]==v._v[2]; }
+
+        inline bool operator != (const Vec3d& v) const { return _v[0]!=v._v[0] || _v[1]!=v._v[1] || _v[2]!=v._v[2]; }
+
+        inline bool operator <  (const Vec3d& v) const
+        {
+            if (_v[0]<v._v[0]) return true;
+            else if (_v[0]>v._v[0]) return false;
+            else if (_v[1]<v._v[1]) return true;
+            else if (_v[1]>v._v[1]) return false;
+            else return (_v[2]<v._v[2]);
+        }
+
+        OSG_FORCEINLINE value_type* ptr() { return _v; }
+        OSG_FORCEINLINE const value_type* ptr() const { return _v; }
+
+        OSG_FORCEINLINE void set( value_type x, value_type y, value_type z)
+        {
+            _v[0]=x; _v[1]=y; _v[2]=z;
+        }
+
+        OSG_FORCEINLINE void set( const Vec3d& rhs)
+        {
+            _v[0]=rhs._v[0]; _v[1]=rhs._v[1]; _v[2]=rhs._v[2];
+        }
+
+		OSG_FORCEINLINE void set(const value_type *v)
+		{
+			_v[0]=v[0]; _v[1]=v[1]; _v[2]=v[2];;
+		}
+
+        OSG_FORCEINLINE value_type& operator [] (int i) { return _v[i]; }
+        OSG_FORCEINLINE value_type operator [] (int i) const { return _v[i]; }
+
+        inline bool valid() const { return !isNaN(); }
+        inline bool isNaN() const { return osg::isNaN(_v[0]) || osg::isNaN(_v[1]) || osg::isNaN(_v[2]); }
+
+        /** Dot product. */
+        OSG_FORCEINLINE value_type operator * (const Vec3d& rhs) const
+        {
+            return _v[0]*rhs._v[0]+_v[1]*rhs._v[1]+_v[2]*rhs._v[2];
+        }
+
+		//TODO: remove after removing of ed math.
+		/** Dot product. */
+        OSG_FORCEINLINE value_type operator * (const Vec3f& rhs) const
+        {
+            return _v[0]*rhs._v[0]+_v[1]*rhs._v[1]+_v[2]*rhs._v[2];
+        }
+
+        /** Cross product. */
+        OSG_FORCEINLINE const Vec3d operator ^ (const Vec3d& rhs) const
+        {
+            return Vec3d(_v[1]*rhs._v[2]-_v[2]*rhs._v[1],
+                         _v[2]*rhs._v[0]-_v[0]*rhs._v[2] ,
+                         _v[0]*rhs._v[1]-_v[1]*rhs._v[0]);
+        }
+
+        /** Multiply by scalar. */
+        OSG_FORCEINLINE const Vec3d operator * (value_type rhs) const
+        {
+            return Vec3d(_v[0]*rhs, _v[1]*rhs, _v[2]*rhs);
+        }
+
+        /** Unary multiply by scalar. */
+        OSG_FORCEINLINE Vec3d& operator *= (value_type rhs)
+        {
+            _v[0]*=rhs;
+            _v[1]*=rhs;
+            _v[2]*=rhs;
+            return *this;
+        }
+
+        /** Divide by scalar. */
+        OSG_FORCEINLINE const Vec3d operator / (value_type rhs) const
+        {
+            const auto inv = 1.0/rhs;
+            return Vec3d(_v[0]*inv, _v[1]*inv, _v[2]*inv);
+        }
+
+		OSG_FORCEINLINE const Vec3d operator / (const Vec3d& rhs) const
+        {
+            return Vec3d(_v[0]/rhs._v[0], _v[1]/rhs._v[1], _v[2]/rhs._v[2]);
+        }
+
+        /** Unary divide by scalar. */
+        OSG_FORCEINLINE Vec3d& operator /= (value_type rhs)
+        {
+            const auto inv = 1.0/rhs;
+            _v[0]*=inv;
+            _v[1]*=inv;
+            _v[2]*=inv;
+            return *this;
+        }
+
+		OSG_FORCEINLINE Vec3d& operator /= (const Vec3d& rhs)
+        {
+            _v[0]/=rhs._v[0];
+            _v[1]/=rhs._v[1];
+            _v[2]/=rhs._v[2];
+            return *this;
+        }
+
+        /** Binary vector add. */
+        OSG_FORCEINLINE const Vec3d operator + (const Vec3d& rhs) const
+        {
+            return Vec3d(_v[0]+rhs._v[0], _v[1]+rhs._v[1], _v[2]+rhs._v[2]);
+        }
+
+		OSG_FORCEINLINE const Vec3d operator + (value_type rhs) const
+        {
+            return Vec3d(_v[0]+rhs, _v[1]+rhs, _v[2]+rhs);
+        }
+
+        /** Unary vector add. Slightly more efficient because no temporary
+          * intermediate object.
+        */
+        OSG_FORCEINLINE Vec3d& operator += (const Vec3d& rhs)
+        {
+            _v[0] += rhs._v[0];
+            _v[1] += rhs._v[1];
+            _v[2] += rhs._v[2];
+            return *this;
+        }
+
+		OSG_FORCEINLINE Vec3d& operator += (value_type rhs)
+        {
+            _v[0] += rhs;
+            _v[1] += rhs;
+            _v[2] += rhs;
+            return *this;
+        }
+
+        /** Binary vector subtract. */
+        OSG_FORCEINLINE const Vec3d operator - (const Vec3d& rhs) const
+        {
+            return Vec3d(_v[0]-rhs._v[0], _v[1]-rhs._v[1], _v[2]-rhs._v[2]);
+        }
+
+		OSG_FORCEINLINE const Vec3d operator - (value_type rhs) const
+        {
+            return Vec3d(_v[0]-rhs, _v[1]-rhs, _v[2]-rhs);
+        }
+
+        /** Unary vector subtract. */
+        OSG_FORCEINLINE Vec3d& operator -= (const Vec3d& rhs)
+        {
+            _v[0]-=rhs._v[0];
+            _v[1]-=rhs._v[1];
+            _v[2]-=rhs._v[2];
+            return *this;
+        }
+
+		OSG_FORCEINLINE Vec3d& operator -= (value_type rhs)
+        {
+            _v[0]-=rhs;
+            _v[1]-=rhs;
+            _v[2]-=rhs;
+            return *this;
+        }
+
+        /** Negation operator. Returns the negative of the Vec3d. */
+        OSG_FORCEINLINE const Vec3d operator - () const
+        {
+            return Vec3d (-_v[0], -_v[1], -_v[2]);
+        }
+
+        /** Length of the vector = sqrt( vec . vec ) */
+        OSG_FORCEINLINE value_type length() const
+        {
+            return sqrt( _v[0]*_v[0] + _v[1]*_v[1] + _v[2]*_v[2] );
+        }
+
+        /** Length squared of the vector = vec . vec */
+        OSG_FORCEINLINE value_type length2() const
+        {
+            return _v[0]*_v[0] + _v[1]*_v[1] + _v[2]*_v[2];
+        }
+
+        OSG_FORCEINLINE value_type distance(const Vec3d &v)const{
+			return (v - *this).length();
+		}
+
+		OSG_FORCEINLINE value_type distance2(const Vec3d &v)const{
+			return (v - *this).length2();
+		}
+
+        /** Normalize the vector so that it has length unity.
+          * Returns the previous length of the vector.
+        */
+        OSG_FORCEINLINE value_type normalize()
+        {
+            value_type norm = Vec3d::length();
+            if (norm>0.0) [[likely]] 
+            {
+                value_type inv = 1.0/norm;
+                _v[0] *= inv;
+                _v[1] *= inv;
+                _v[2] *= inv;
+            }
+            return( norm );
+        }
+
+		OSG_FORCEINLINE Vec3d ort() const
+        {
+			Vec3d ret_val = *this;
+			ret_val.normalize();
+			return ret_val;
+        }
+
+        template<typename T> T to()const{
+			return T(_v[0], _v[1], _v[2]);
+		}
+
+		template<typename T> void from(const T &v){
+			_v[0] = (value_type)v.x;
+			_v[1] = (value_type)v.y;
+			_v[2] = (value_type)v.z;
+		}
+
+};    // end of class Vec3d
+
+//TODO: remove after removing of ed math.
+/** Dot product. */
+OSG_FORCEINLINE Vec3d::value_type operator * (const Vec3f& lhs, const Vec3d& rhs)
+{
+    return lhs._v[0]*rhs._v[0]+lhs._v[1]*rhs._v[1]+lhs._v[2]*rhs._v[2];
+}
+
+template<typename T> Vec3d toVec3d(const T &v)
+{
+	return Vec3d(v.x, v.y, v.z);
+}
+
+OSG_FORCEINLINE osg::Vec3d::value_type dot(const osg::Vec3d&v, const osg::Vec3d& u)
+{
+	return {v._v[0]*u._v[0]+v._v[1]*u._v[1]+v._v[2]*u._v[2]};
+}
+
+OSG_FORCEINLINE osg::Vec3d::value_type dot(const osg::Vec3f&v, const osg::Vec3d& u)
+{
+	return {v._v[0]*u._v[0]+v._v[1]*u._v[1]+v._v[2]*u._v[2]};
+}
+
+OSG_FORCEINLINE osg::Vec3d::value_type dot(const osg::Vec3d&v, const osg::Vec3f& u)
+{
+	return {v._v[0]*u._v[0]+v._v[1]*u._v[1]+v._v[2]*u._v[2]};
+}
+
+
+OSG_FORCEINLINE osg::Vec3d cross(const osg::Vec3d&v, const osg::Vec3d& u)
+{
+	return v ^ u;
+}
+
+// per component multiplitation
+OSG_FORCEINLINE const Vec3d mult(const Vec3d& lhs, const Vec3d& rhs)
+{
+	 return Vec3d(lhs._v[0]*rhs._v[0], lhs._v[1]*rhs._v[1], lhs._v[2]*rhs._v[2]);
+}
+
+}    // end of namespace osg
+
+typedef osg::Vec3d  dVector;
+typedef dVector		dPoint;
+
+OSG_FORCEINLINE	osg::Vec3d	operator * (const double f, const class osg::Vec3d& v)
+{
+	return osg::Vec3d(f*v.x,f*v.y,f*v.z);
+}

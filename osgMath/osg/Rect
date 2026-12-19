@@ -1,0 +1,225 @@
+/* -*-c++-*- OpenSceneGraph - Copyright (C) 1998-2006 Robert Osfield
+ *
+ * This library is open source and may be redistributed and/or modified under
+ * the terms of the OpenSceneGraph Public License (OSGPL) version 0.0 or
+ * (at your option) any later version.  The full license is in LICENSE file
+ * included with this distribution, and on the openscenegraph.org website.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * OpenSceneGraph Public License for more details.
+*/
+
+#pragma once
+
+#include <osg/Export>
+#include <osg/Vec2f>
+#include <osg/Vec2d>
+#include <osg/Vec2i>
+#include <limits>
+
+namespace osg {
+
+template<typename T> struct RectImplTraits{
+	static const bool INT_ONLY;
+};
+
+/** General purpose axis-aligned bounding box class for enclosing objects/vertices.
+  * Bounds leaf objects in a scene such as osg::Drawable objects. Used for frustum
+  * culling etc.
+*/
+template<typename VT>
+class RectImpl
+{
+    public:
+        typedef VT vec_type;
+        typedef typename VT::value_type value_type;
+
+		// Number of components in the Rect
+		static const int num_components = 2;
+
+        /** Minimum extent. (Smallest X, Y, and Z values of all coordinates.) */
+        vec_type min;
+        /** Maximum extent. (Greatest X, Y, and Z values of all coordinates.) */
+        vec_type max;
+
+        /** Creates an uninitialized bounding box. */
+        inline RectImpl() :
+            min(std::numeric_limits<value_type>::max(),
+                 std::numeric_limits<value_type>::max()),
+            max(std::numeric_limits<value_type>::lowest(),
+                 std::numeric_limits<value_type>::lowest())
+        {}
+
+        /** Creates a bounding box initialized to the given extents. */
+        inline RectImpl(value_type xmin, value_type ymin,
+                           value_type xmax, value_type ymax) :
+                           min(xmin,ymin),
+                           max(xmax,ymax) {}
+
+        /** Creates a bounding box initialized to the given extents. */
+        inline RectImpl(const vec_type& min,const vec_type& max) :
+                    min(min),
+                    max(max) {}
+
+        /** Clear the bounding box. Erases existing minimum and maximum extents. */
+        inline void init()
+        {
+            min.set(std::numeric_limits<value_type>::max(),
+                     std::numeric_limits<value_type>::max());
+            max.set(std::numeric_limits<value_type>::lowest(),
+                     std::numeric_limits<value_type>::lowest());
+        }
+
+        /** Returns true if the bounding box extents are valid, false otherwise. */
+        inline bool valid() const
+        {
+            return max.x()>=min.x() && max.y()>=min.y();
+        }
+
+        /** Sets the bounding box extents. */
+        inline void set (value_type xmin, value_type ymin,
+                         value_type xmax, value_type ymax)
+        {
+            min.set(xmin,ymin);
+            max.set(xmax,ymax);
+        }
+
+        /** Sets the bounding box extents. */
+        inline void set(const vec_type& min,const vec_type& max)
+        {
+            this->min = min;
+            this->max = max;
+        }
+
+        inline value_type& xMin() { return min.x(); }
+        inline value_type xMin() const { return min.x(); }
+
+        inline value_type& yMin() { return min.y(); }
+        inline value_type yMin() const { return min.y(); }
+
+        inline value_type& xMax() { return max.x(); }
+        inline value_type xMax() const { return max.x(); }
+
+        inline value_type& yMax() { return max.y(); }
+        inline value_type yMax() const { return max.y(); }
+
+        /** Calculates and returns the bounding box center. */
+        inline const vec_type center() const
+        {
+            return (min+max)/2;
+        }
+
+        /** Calculates and returns the bounding box radius. */
+        inline value_type radius() const
+        {
+			static_assert(!RectImplTraits<vec_type>::INT_ONLY, "You can't get radius of Recti.");
+            return sqrt(radius2());
+        }
+
+        /** Calculates and returns the squared length of the bounding box radius.
+          * Note, radius2() is faster to calculate than radius(). */
+        inline value_type radius2() const
+        {
+            return ((max-min).length2())/4;
+        }
+
+        /** Returns a specific corner of the bounding box.
+          * pos specifies the corner as a number between 0 and 3.
+          * Each bit selects an axis, X, or Y from least- to
+          * most-significant. Unset bits select the minimum value
+          * for that axis, and set bits select the maximum. */
+        inline const vec_type corner(unsigned int pos) const
+        {
+            return vec_type(pos&1?max.x():min.x(),pos&2?max.y():min.y());
+        }
+
+        /** Expands the bounding box to include the given coordinate.
+          * If the box is uninitialized, set its min and max extents to v. */
+        inline void expandBy(const vec_type& v)
+        {
+            if(v.x()<min.x()) min.x() = v.x();
+            if(v.x()>max.x()) max.x() = v.x();
+
+            if(v.y()<min.y()) min.y() = v.y();
+            if(v.y()>max.y()) max.y() = v.y();
+        }
+
+        /** Expands the bounding box to include the given coordinate.
+          * If the box is uninitialized, set its min and max extents to
+          * Vec2(x,y). */
+        inline void expandBy(value_type x,value_type y)
+        {
+            if(x<min.x()) min.x() = x;
+            if(x>max.x()) max.x() = x;
+
+            if(y<min.y()) min.y() = y;
+            if(y>max.y()) max.y() = y;
+        }
+
+        /** Expands this bounding box to include the given bounding box.
+          * If this box is uninitialized, set it equal to bb. */
+        void expandBy(const RectImpl& bb)
+        {
+            if (!bb.valid()) return;
+
+            if(bb.min.x()<min.x()) min.x() = bb.min.x();
+            if(bb.max.x()>max.x()) max.x() = bb.max.x();
+
+            if(bb.min.y()<min.y()) min.y() = bb.min.y();
+            if(bb.max.y()>max.y()) max.y() = bb.max.y();
+        }
+
+        /** Returns the intersection of this bounding box and the specified bounding box. */
+        RectImpl intersect(const RectImpl& bb) const
+        {
+			return RectImpl(
+				osg::maximum(xMin(),bb.xMin()),osg::maximum(yMin(),bb.yMin()),
+                osg::minimum(xMax(),bb.xMax()),osg::minimum(yMax(),bb.yMax())
+                );
+
+        }
+
+        /** Return true if this bounding box intersects the specified bounding box. */
+        bool intersects(const RectImpl& bb) const
+        {    return osg::maximum(xMin(),bb.xMin()) <= osg::minimum(xMax(),bb.xMax()) &&
+                    osg::maximum(yMin(),bb.yMin()) <= osg::minimum(yMax(),bb.yMax());
+
+        }
+
+        /** Returns true if this bounding box contains the specified coordinate. */
+        inline bool contains(const vec_type& v) const
+        {
+            return valid() &&
+                   (v.x()>=min.x() && v.x()<=max.x()) &&
+                   (v.y()>=min.y() && v.y()<=max.y());
+        }
+
+		/** Returns true if this bouding box contains the specified bounding box. */
+		inline bool contains(const RectImpl& bb) const
+		{
+			return contains(bb.min) && contains(bb.max);
+		}
+
+		inline vec_type size() const
+		{
+			return vec_type(max.x() - min.x(), max.y() - min.y());
+		}
+};
+
+typedef RectImpl<Vec2f> Rectf;
+typedef RectImpl<Vec2d> Rectd;
+typedef RectImpl<Vec2i> Recti;
+
+template<> const bool RectImplTraits<Vec2f>::INT_ONLY = false;
+template<> const bool RectImplTraits<Vec2d>::INT_ONLY = false;
+template<> const bool RectImplTraits<Vec2i>::INT_ONLY = true;
+
+#ifdef OSG_USE_FLOAT_BOUNDINGBOX
+typedef Rectf Rect;
+#else
+typedef Rectd Rect;
+#endif
+
+}

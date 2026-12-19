@@ -1,0 +1,279 @@
+﻿#pragma once
+#include <osg/Export>
+#include <osg/BoundingBox>
+#include <osg/Matrixd>
+#include <osg/Vec3d>
+
+namespace osg
+{
+namespace details
+{
+	template <class T>
+	struct MatrixTrais;
+		
+	template<> struct MatrixTrais<float>{
+		using type = Matrixf;
+	};
+	template<> struct MatrixTrais<double>{
+		using type = Matrixd;
+	};
+};
+	
+	
+template<typename VT>
+struct OrientedBoundingBoxImpl
+{
+	using vec_type = VT;
+	using value_type = typename VT::value_type;
+	using matrix_type = typename details::MatrixTrais<value_type>::type;
+	
+	vec_type center;
+	vec_type radius;
+	vec_type axis[3];
+
+	OrientedBoundingBoxImpl()
+	{
+		axis[0] = {1,0,0};
+		axis[1] = {0,1,0};
+		axis[2] = {0,0,1};
+	}
+
+	OrientedBoundingBoxImpl(const vec_type& center, const vec_type radius):
+		center(center), radius(radius)
+	{
+		axis[0] = {1,0,0};
+		axis[1] = {0,1,0};
+		axis[2] = {0,0,1};
+	}
+
+	explicit OrientedBoundingBoxImpl(const BoundingBoxImpl<VT>& aabb)
+	{
+		set(aabb);
+	}
+
+	template<typename TOsgMatrix>
+	explicit OrientedBoundingBoxImpl(const BoundingBoxd& aabb, const TOsgMatrix& m)
+	{
+		set(aabb, m);
+	}
+
+	template<typename TOsgMatrix>
+	explicit OrientedBoundingBoxImpl(const BoundingBoxf& aabb, const TOsgMatrix& m)
+	{
+		set(aabb, m);
+	}
+
+	void set(const BoundingBoxImpl<VT>& aabb)
+	{
+		center = aabb.center();
+		radius = aabb.size() * 0.5;
+		axis[0].set(1, 0, 0);
+		axis[1].set(0, 1, 0);
+		axis[2].set(0, 0, 1);
+	}
+
+	template<typename TOsgMatrix>
+	void set(const BoundingBoxf& aabb, const TOsgMatrix& m)
+	{
+		center = aabb.center() * m;
+		radius = aabb.size() * 0.5f;
+		for (int i = 0; i < 3; ++i)
+		{
+			axis[i] = m.getAxis(i) * radius[i];
+			radius[i] = axis[i].normalize();
+		}
+	}
+
+	template<typename TOsgMatrix>
+	void set(const BoundingBoxd& aabb, const TOsgMatrix& m)
+	{
+		center = aabb.center() * m;
+		radius = aabb.size() * 0.5;
+		for (int i = 0; i < 3; ++i)
+		{
+			axis[i] = m.getAxis(i) * radius[i];
+			radius[i] = axis[i].normalize();
+		}
+	}
+
+	void multiply(const matrix_type& m)
+	{
+		center = center * m;
+		for (int i = 0; i < 3; ++i)
+		{
+			axis[i] = matrix_type::transform3x3(axis[i] * radius[i], m);
+			radius[i] = axis[i].normalize();
+		}
+	}
+
+	vec_type getClosestPoint(const vec_type& point) const 
+	{
+		auto result = center;
+		const auto dir = point - center;
+
+		for (int i = 0; i < 3; ++i)
+		{
+			auto distance = dot(dir, axis[i]);
+
+			if (distance > radius[i]) {
+				distance = radius[i];
+			}
+			if (distance < -radius[i]) {
+				distance = -radius[i];
+			}
+			result = result + (axis[i] * distance);
+		}
+		return result;
+	}
+
+	value_type distanceTo(const vec_type& point) const 
+	{
+		const auto closes_point = getClosestPoint(point);
+		return (closes_point - point).length();
+	}
+
+	bool contains(const vec_type& v) const 
+	{
+		const auto dir = v - center;
+		for (int i = 0; i < 3; ++i) 
+		{			
+			const auto distance = dot(dir, axis[i]);
+
+			if (distance > radius[i]) {
+				return false;
+			}
+			if (distance < -radius[i]) {
+				return false;
+			}
+		}
+		return true;
+	}	
+
+	matrix_type getTransform() const
+	{
+		matrix_type m;
+		for (int i = 0; i < 3; ++i)
+			m.setAxis(i, axis[i]);
+		m.setAxis(3, center);
+		return m;
+	}
+
+#if 0
+private:
+
+	// http://gamma.cs.unc.edu/users/gottschalk/main.pdf
+	// The following routine tests whether two boxes are overlapping,
+	// returning 1 if they touch, and 0 if they do not.
+	// It assumes that B,T are rotation and translation which describes
+	// the second box in relation to the first. The arrays a and b
+	// are the dimensions of the first and second boxes, respectively.
+
+
+	static int obbOverlap(double B[3][3], double T[3], double a[3], double b[3])
+	{
+		const double eps = 1e-6; // to counteract effects of arithmetic error
+		double Bf[3][3];
+		Bf[0][0] = fabs(B[0][0]) + eps;
+		Bf[0][1] = fabs(B[0][1]) + eps;
+		Bf[0][2] = fabs(B[0][2]) + eps;
+		Bf[1][0] = fabs(B[1][0]) + eps;
+		Bf[1][1] = fabs(B[1][1]) + eps;
+		Bf[1][2] = fabs(B[1][2]) + eps;
+		Bf[2][0] = fabs(B[2][0]) + eps;
+		Bf[2][1] = fabs(B[2][1]) + eps;
+		Bf[2][2] = fabs(B[2][2]) + eps;
+
+		auto TESTCASE1 = [&](int x)
+		{
+			double sum = a[x] + b[0] * Bf[0][x] + b[1] * Bf[1][x] + b[2] * Bf[2][x];
+			return fabs(T[x]) > sum;
+		};
+
+		auto TESTCASE2 = [&](int x)
+		{
+			return fabs(T[0] * B[x][0] + T[1] * B[x][1] + T[2] * B[x][2]) >
+				(b[x] + a[0] * Bf[x][0] + a[1] * Bf[x][1] + a[2] * Bf[x][2]);
+		};
+
+		auto TESTCASE3 = [&](int i, int j)
+		{
+			return (fabs(T[(i + 2) % 3] * B[j][(i + 1) % 3] - T[(i + 1) % 3] * B[j][(i + 2) % 3]) >
+				(a[(i + 1) % 3] * Bf[j][(i + 2) % 3] + a[(i + 2) % 3] * Bf[j][(i + 1) % 3] +
+					b[(j + 1) % 3] * Bf[(j + 2) % 3][i] + b[(j + 2) % 3] * Bf[(j + 1) % 3][i]));
+		};
+
+		// CASE 1: Test the three major axes of this OBB.
+		if (TESTCASE1(0)) return 0;
+		if (TESTCASE1(1)) return 0;
+		if (TESTCASE1(2)) return 0;
+
+		// CASE 2: Test the three major axes of the OBB b.
+		if (TESTCASE2(0)) return 0;
+		if (TESTCASE2(1)) return 0;
+		if (TESTCASE2(2)) return 0;
+
+		// CASE3: Test the 9 different cross-axes.
+		if (TESTCASE3(0, 0)) return 0;
+		if (TESTCASE3(1, 0)) return 0;
+		if (TESTCASE3(2, 0)) return 0;
+		if (TESTCASE3(0, 1)) return 0;
+		if (TESTCASE3(1, 1)) return 0;
+		if (TESTCASE3(2, 1)) return 0;
+		if (TESTCASE3(0, 2)) return 0;
+		if (TESTCASE3(1, 2)) return 0;
+		if (TESTCASE3(2, 2)) return 0;
+
+		return 1;
+	}
+#undef TESTCASE1
+#undef TESTCASE2
+#undef TESTCASE3
+bool overlapps(const OrientedBoundingBoxImpl& other) const
+	{
+		matrix_type m;
+		for (int i = 0; i < 3; ++i)
+			m.setAxis(i, axis[i]);
+		m.setAxis(3, center);
+
+		// перевести other в this-space
+		auto relative = other;
+		auto invM = matrix_type::inverse(m);
+		relative.multiply(invM);
+
+		double B[3][3] =
+		{
+			{ relative.axis[0][0], relative.axis[0][1], relative.axis[0][2] },
+			{ relative.axis[1][0], relative.axis[1][1], relative.axis[1][2] },
+			{ relative.axis[2][0], relative.axis[2][1], relative.axis[2][2] },
+		};
+		double T[3] =
+		{
+			relative.center[0], relative.center[1], relative.center[2]
+		};
+
+		double a[3]
+		{
+			radius[0], radius[1], radius[2]
+		};
+		double b[3]
+		{
+			relative.radius[0], relative.radius[1], relative.radius[2]
+		};
+
+		return obbOverlap(B, T, a, b);
+	}
+#endif
+};
+
+
+typedef OrientedBoundingBoxImpl<Vec3f> OrientedBoundingBoxf;
+typedef OrientedBoundingBoxImpl<Vec3d> OrientedBoundingBoxd;
+
+#ifdef OSG_USE_FLOAT_BOUNDINGBOX
+typedef OrientedBoundingBoxf OrientedBoundingBox;
+#else
+typedef OrientedBoundingBoxd OrientedBoundingBox;
+#endif
+	
+
+} // namespace osg

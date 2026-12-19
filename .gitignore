@@ -1,0 +1,37 @@
+# Сборка
+build/
+out/
+
+# Файлы CMake и MSVC — если конфигурировать не в build/
+CMakeCache.txt
+CMakeFiles/
+_deps/
+cmake_install.cmake
+CMakeScripts/
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.filters
+*.pdb
+*.ilk
+*.idb
+*.obj
+*.log
+
+# VSCode / Visual Studio / другие IDE
+.vs/
+.vscode/.ropeproject/
+ip/
+ipch/
+*.user
+*.suo
+*.swp
+*~
+
+# ОС
+Thumbs.db
+Desktop.ini
+.DS_Store

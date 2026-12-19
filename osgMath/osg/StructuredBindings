@@ -1,0 +1,37 @@
+#pragma once
+#include <osg/Vec3i>
+#include <osg/Vec3f>
+#include <osg/Vec3d>
+
+#include <osg/Vec2i>
+#include <osg/Vec2f>
+#include <osg/Vec2d>
+
+#include <osg/Vec4i>
+#include <osg/Vec4f>
+#include <osg/Vec4d>
+#include <tuple>
+
+
+#define DECLARE_STRUCTURED_BINDING(vec) \
+	template<>				struct std::tuple_size<vec>			: std::integral_constant<size_t, vec::num_components> {};\
+	template<size_t Index>	struct std::tuple_element<Index,vec> : std::tuple_element<Index,std::array<vec::value_type,vec::num_components> > {}; \
+	namespace osg { \
+	template<size_t Index>	constexpr		auto&  get(vec& v)			noexcept { static_assert (Index < vec::num_components);	return v._v[Index]; } \
+	template<size_t Index>	constexpr const	auto&  get(const vec& v)	noexcept { static_assert (Index < vec::num_components);	return v._v[Index]; } \
+	template<size_t Index>	constexpr		auto&& get(vec&& v)			noexcept { static_assert (Index < vec::num_components);	return std::move(v._v[Index]); } \
+	template<size_t Index>	constexpr const	auto&& get(const vec&& v)	noexcept { static_assert (Index < vec::num_components);	return std::move(v._v[Index]); } \
+	}
+
+	DECLARE_STRUCTURED_BINDING(osg::Vec2i)
+	DECLARE_STRUCTURED_BINDING(osg::Vec2f)
+	DECLARE_STRUCTURED_BINDING(osg::Vec2d)	
+	
+	DECLARE_STRUCTURED_BINDING(osg::Vec3i)
+	DECLARE_STRUCTURED_BINDING(osg::Vec3f)
+	DECLARE_STRUCTURED_BINDING(osg::Vec3d)
+
+	DECLARE_STRUCTURED_BINDING(osg::Vec4i)
+	DECLARE_STRUCTURED_BINDING(osg::Vec4f)
+	DECLARE_STRUCTURED_BINDING(osg::Vec4d)
+#undef DECLARE_STRUCTURED_BINDING

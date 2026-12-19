@@ -1,0 +1,1008 @@
+/* -*-c++-*- OpenSceneGraph - Copyright (C) 1998-2004 Robert Osfield
+ *
+ * This library is open source and may be redistributed and/or modified under
+ * the terms of the OpenSceneGraph Public License (OSGPL) version 0.0 or
+ * (at your option) any later version.  The full license is in LICENSE file
+ * included with this distribution, and on the openscenegraph.org website.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * OpenSceneGraph Public License for more details.
+*/
+
+#pragma once
+
+#include <osg/Vec3d>
+#include <osg/Vec4d>
+#include <osg/Quatd>
+#include <osg/osg_concepts.h>
+
+#include <xmmintrin.h>
+#include <emmintrin.h>
+
+namespace osg {
+
+OSG_EXPORT class alignas(16) Matrixfa
+{
+    public:
+        static constexpr internal::OMC OSG_MATRIX_COMPATIBLE = {};
+
+        typedef float value_type;
+
+		// Number of components in the matrix
+		static constexpr int num_components = 16;
+
+        inline Matrixfa() { makeIdentity(); }
+        Matrixfa( const Matrixfa& mat) = default;
+		Matrixfa(Matrixfa&& mat)noexcept = default;
+        inline explicit Matrixfa( float const * const ptr ) { set(ptr); }
+        inline explicit Matrixfa( double const * const ptr ) { set(ptr); }
+        inline explicit Matrixfa( const Quatd& quat ) { makeRotate(quat); }
+        inline explicit Matrixfa( const Quatf& quat ) { makeRotate(quat); }
+
+        inline Matrixfa( value_type a00, value_type a01, value_type a02, value_type a03,
+                 value_type a10, value_type a11, value_type a12, value_type a13,
+                 value_type a20, value_type a21, value_type a22, value_type a23,
+                 value_type a30, value_type a31, value_type a32, value_type a33);
+
+		template<typename T> Matrixfa(const T &p, ed::m){
+			from(p);
+		}
+
+        ~Matrixfa() = default;
+
+        template<OsgMatrixCompat V>
+        Matrixfa(const V &mat){set(mat.ptr());}
+
+        template<OsgMatrixCompat V>
+        Matrixfa& operator=(const V &rhs){
+            set(rhs.ptr());
+            return *this;
+        }
+
+        template<OsgMatrixCompat V>
+        void set(const V &rhs){set(rhs.ptr());}
+
+        int compare(const Matrixfa& m) const;
+
+        bool operator < (const Matrixfa& m) const { return compare(m)<0; }
+        bool operator == (const Matrixfa& m) const { return compare(m)==0; }
+        bool operator != (const Matrixfa& m) const { return compare(m)!=0; }
+
+        inline value_type& operator()(int row, int col) { return _mat[row][col]; }
+        inline value_type operator()(int row, int col) const { return _mat[row][col]; }
+
+		inline value_type& operator[](unsigned int i) { return ((value_type*)_mat)[i]; }
+        inline value_type operator[](unsigned int i) const { return ((value_type*)_mat)[i]; }
+
+        inline bool valid() const { return !isNaN(); }
+        inline bool isNaN() const { return osg::isNaN(_mat[0][0]) || osg::isNaN(_mat[0][1]) || osg::isNaN(_mat[0][2]) || osg::isNaN(_mat[0][3]) ||
+                                                 osg::isNaN(_mat[1][0]) || osg::isNaN(_mat[1][1]) || osg::isNaN(_mat[1][2]) || osg::isNaN(_mat[1][3]) ||
+                                                 osg::isNaN(_mat[2][0]) || osg::isNaN(_mat[2][1]) || osg::isNaN(_mat[2][2]) || osg::isNaN(_mat[2][3]) ||
+                                                 osg::isNaN(_mat[3][0]) || osg::isNaN(_mat[3][1]) || osg::isNaN(_mat[3][2]) || osg::isNaN(_mat[3][3]); }
+
+        Matrixfa& operator = (const Matrixfa& rhs) = default;
+		Matrixfa& operator = (Matrixfa&& rhs)noexcept = default;
+
+        inline void set(const Matrixfa& rhs) { set(rhs.ptr()); }
+
+        inline void set(float const * const ptr)
+        {
+            value_type* local_ptr = (value_type*)_mat;
+            for(int i=0;i<16;++i) local_ptr[i]=(value_type)ptr[i];
+        }
+
+        inline void set(double const * const ptr)
+        {
+            value_type* local_ptr = (value_type*)_mat;
+            for(int i=0;i<16;++i) local_ptr[i]=(value_type)ptr[i];
+        }
+
+        inline void set(value_type a00, value_type a01, value_type a02,value_type a03,
+                 value_type a10, value_type a11, value_type a12,value_type a13,
+                 value_type a20, value_type a21, value_type a22,value_type a23,
+                 value_type a30, value_type a31, value_type a32,value_type a33);
+
+        value_type * ptr() { return (value_type*)_mat; }
+        const value_type * ptr() const { return (const value_type *)_mat; }
+
+        bool isIdentity() const
+        {
+            return _mat[0][0]==1.0f && _mat[0][1]==0.0f && _mat[0][2]==0.0f &&  _mat[0][3]==0.0f &&
+                   _mat[1][0]==0.0f && _mat[1][1]==1.0f && _mat[1][2]==0.0f &&  _mat[1][3]==0.0f &&
+                   _mat[2][0]==0.0f && _mat[2][1]==0.0f && _mat[2][2]==1.0f &&  _mat[2][3]==0.0f &&
+                   _mat[3][0]==0.0f && _mat[3][1]==0.0f && _mat[3][2]==0.0f &&  _mat[3][3]==1.0f;
+        }
+
+        inline void makeIdentity();
+        inline void makeZero();
+
+		osg::Vec3f getAxis(int i) const { return Vec3f(_mat[i][0], _mat[i][1], _mat[i][2]); }
+		void setAxis(int i, const osg::Vec3f& axis) { _mat[i][0]=axis.x(); _mat[i][1]=axis.y(); _mat[i][2]=axis.z(); }
+
+        void makeScale( const Vec3f& );
+        void makeScale( const Vec3d& );
+        void makeScale( value_type, value_type, value_type );
+
+        void makeTranslate( const Vec3f& );
+        void makeTranslate( const Vec3d& );
+        void makeTranslate( value_type, value_type, value_type );
+
+        void makeRotate( const Vec3f& from, const Vec3f& to );
+        void makeRotate( const Vec3d& from, const Vec3d& to );
+        void makeRotate( value_type angle, const Vec3f& axis );
+        void makeRotate( value_type angle, const Vec3d& axis );
+        void makeRotate( value_type angle, value_type x, value_type y, value_type z );
+        void makeRotate( const Quatf& );
+        void makeRotate( const Quatd& );
+        void makeRotate( value_type angle1, const Vec3f& axis1,
+                         value_type angle2, const Vec3f& axis2,
+                         value_type angle3, const Vec3f& axis3);
+        void makeRotate( value_type angle1, const Vec3d& axis1,
+                         value_type angle2, const Vec3d& axis2,
+                         value_type angle3, const Vec3d& axis3);
+
+		inline static osg::Matrixfa makeTranspose(const osg::Matrixfa &src)
+		{
+			osg::Matrixfa m(src);
+			m.transpose();
+			return m;
+		}
+
+
+        /** decompose the matrix into translation, rotation, scale and scale orientation.*/
+        void decompose( osg::Vec3f& translation,
+                        osg::Quatf& rotation,
+                        osg::Vec3f& scale,
+                        osg::Quatf& so ) const;
+
+        /** Set to an orthographic projection.
+         * See glOrtho for further details.
+        */
+        void makeOrtho(double left,   double right,
+                       double bottom, double top,
+                       double zNear,  double zFar);
+
+        /** Get the orthographic settings of the orthographic projection matrix.
+          * Note, if matrix is not an orthographic matrix then invalid values
+          * will be returned.
+        */
+        bool getOrtho(double& left,   double& right,
+                      double& bottom, double& top,
+                      double& zNear,  double& zFar) const;
+
+        /** Set to a 2D orthographic projection.
+          * See glOrtho2D for further details.
+        */
+        inline void makeOrtho2D(double left,   double right,
+                                double bottom, double top)
+        {
+            makeOrtho(left,right,bottom,top,-1.0,1.0);
+        }
+
+
+        /** Set to a perspective projection.
+          * See glFrustum for further details.
+        */
+        void makeFrustum(double left,   double right,
+                         double bottom, double top,
+                         double zNear,  double zFar);
+
+        /** Get the frustum settings of a perspective projection matrix.
+          * Note, if matrix is not a perspective matrix then invalid values
+          * will be returned.
+        */
+        bool getFrustum(double& left,   double& right,
+                        double& bottom, double& top,
+                        double& zNear,  double& zFar) const;
+
+        /** Set to a symmetrical perspective projection.
+          * See gluPerspective for further details.
+          * Aspect ratio is defined as width/height.
+        */
+        void makePerspective(double fovy,  double aspectRatio,
+                             double zNear, double zFar);
+
+        /** Get the frustum settings of a symmetric perspective projection
+          * matrix.
+          * Return false if matrix is not a perspective matrix,
+          * where parameter values are undefined.
+          * Note, if matrix is not a symmetric perspective matrix then the
+          * shear will be lost.
+          * Asymmetric matrices occur when stereo, power walls, caves and
+          * reality center display are used.
+          * In these configuration one should use the AsFrustum method instead.
+        */
+        bool getPerspective(double& fovy,  double& aspectRatio,
+                            double& zNear, double& zFar) const;
+
+        /** Set the position and orientation to be a view matrix,
+          * using the same convention as gluLookAt.
+        */
+        void makeLookAt(const Vec3d& eye,const Vec3d& center,const Vec3d& up);
+
+        /** Get to the position and orientation of a modelview matrix,
+          * using the same convention as gluLookAt.
+        */
+        void getLookAt(Vec3f& eye,Vec3f& center,Vec3f& up,
+                       value_type lookDistance=1.0f) const;
+
+        /** Get to the position and orientation of a modelview matrix,
+          * using the same convention as gluLookAt.
+        */
+        void getLookAt(Vec3d& eye,Vec3d& center,Vec3d& up,
+                       value_type lookDistance=1.0f) const;
+
+        /** invert the matrix rhs, automatically select invert_4x3 or invert_4x4. */
+        inline bool invert( const Matrixfa& rhs)
+        {
+            bool is_4x3 = (rhs._mat[0][3]==0.0f && rhs._mat[1][3]==0.0f &&  rhs._mat[2][3]==0.0f && rhs._mat[3][3]==1.0f);
+			if(is_4x3){
+				invert_4x3(rhs);
+				return true;
+			}
+
+            return invert_4x4(rhs);
+        }
+
+        /** 4x3 matrix invert, not right hand column is assumed to be 0,0,0,1. */
+        inline void invert_4x3( const Matrixfa& rhs);
+		inline void invertTransformsSSE( const Matrixfa& rhs);
+
+        /** full 4x4 matrix invert. */
+        bool invert_4x4( const Matrixfa& rhs);
+
+        /** ortho-normalize the 3x3 rotation & scale matrix */
+        void orthoNormalize(const Matrixfa& rhs);
+
+        //basic utility functions to create new matrices
+        inline static Matrixfa identity( void );
+        inline static Matrixfa scale( const Vec3f& sv);
+        inline static Matrixfa scale( const Vec3d& sv);
+        inline static Matrixfa scale( value_type sx, value_type sy, value_type sz);
+        inline static Matrixfa translate( const Vec3f& dv);
+        inline static Matrixfa translate( const Vec3d& dv);
+        inline static Matrixfa translate( value_type x, value_type y, value_type z);
+        inline static Matrixfa rotate( const Vec3f& from, const Vec3f& to);
+        inline static Matrixfa rotate( const Vec3d& from, const Vec3d& to);
+        inline static Matrixfa rotate( value_type angle, value_type x, value_type y, value_type z);
+        inline static Matrixfa rotate( value_type angle, const Vec3f& axis);
+        inline static Matrixfa rotate( value_type angle, const Vec3d& axis);
+        inline static Matrixfa rotate( value_type angle1, const Vec3f& axis1,
+                                      value_type angle2, const Vec3f& axis2,
+                                      value_type angle3, const Vec3f& axis3);
+        inline static Matrixfa rotate( value_type angle1, const Vec3d& axis1,
+                                      value_type angle2, const Vec3d& axis2,
+                                      value_type angle3, const Vec3d& axis3);
+        inline static Matrixfa rotate( const Quatf& quat);
+		inline static Matrixfa rotate( const Quatd& quat);
+
+		inline static osg::Matrixfa multiply(const osg::Matrixfa &lhs, const osg::Matrixfa &rhs)
+		{
+			osg::Matrixfa m(lhs);
+			m.postMult(rhs);
+			return m;
+		}
+
+		inline static osg::Matrixfa multiply4x3(const osg::Matrixfa &lhs, const osg::Matrixfa &rhs)
+		{
+			osg::Matrixfa m(lhs);
+			m.postMult4x3(rhs);
+			return m;
+		}
+
+        inline static Matrixfa inverse( const Matrixfa& matrix);
+		inline static Matrixfa inverse4x3( const Matrixfa& matrix);
+		inline static Matrixfa inverseTransformsSSE( const Matrixfa& matrix);
+        inline static Matrixfa orthoNormal(const Matrixfa& matrix);
+
+        /** Create an orthographic projection matrix.
+          * See glOrtho for further details.
+        */
+        inline static Matrixfa ortho(double left,   double right,
+                                    double bottom, double top,
+                                    double zNear,  double zFar);
+
+        /** Create a 2D orthographic projection.
+          * See glOrtho for further details.
+        */
+        inline static Matrixfa ortho2D(double left,   double right,
+                                      double bottom, double top);
+
+        /** Create a perspective projection.
+          * See glFrustum for further details.
+        */
+        inline static Matrixfa frustum(double left,   double right,
+                                      double bottom, double top,
+                                      double zNear,  double zFar);
+
+        /** Create a symmetrical perspective projection.
+          * See gluPerspective for further details.
+          * Aspect ratio is defined as width/height.
+        */
+        inline static Matrixfa perspective(double fovy,  double aspectRatio,
+                                          double zNear, double zFar);
+
+        /** Create the position and orientation as per a camera,
+          * using the same convention as gluLookAt.
+        */
+        inline static Matrixfa lookAt(const Vec3f& eye,
+                                     const Vec3f& center,
+                                     const Vec3f& up);
+
+        /** Create the position and orientation as per a camera,
+          * using the same convention as gluLookAt.
+        */
+        inline static Matrixfa lookAt(const Vec3d& eye,
+                                     const Vec3d& center,
+                                     const Vec3d& up);
+
+        inline Vec3f preMult( const Vec3f& v ) const;
+        inline Vec3d preMult( const Vec3d& v ) const;
+        inline Vec3f postMult( const Vec3f& v ) const;
+        inline Vec3d postMult( const Vec3d& v ) const;
+		inline Vec3f preMult4x3( const Vec3f& v ) const;
+        inline Vec3d preMult4x3( const Vec3d& v ) const;
+        inline Vec3f postMult4x3( const Vec3f& v ) const;
+        inline Vec3d postMult4x3( const Vec3d& v ) const;
+        inline Vec3f operator* ( const Vec3f& v ) const;
+        inline Vec3d operator* ( const Vec3d& v ) const;
+        inline Vec4f preMult( const Vec4f& v ) const;
+        inline Vec4d preMult( const Vec4d& v ) const;
+        inline Vec4f postMult( const Vec4f& v ) const;
+        inline Vec4d postMult( const Vec4d& v ) const;
+        inline Vec4f operator* ( const Vec4f& v ) const;
+        inline Vec4d operator* ( const Vec4d& v ) const;
+
+        void setRotate(const Quatf& q);
+		void setRotate(const Quatd& q);
+        /** Get the matrix rotation as a Quat. Note that this function
+          * assumes a non-scaled matrix and will return incorrect results
+          * for scaled matrixces. Consider decompose() instead.
+          */
+        Quatf getRotate() const;
+
+        void setTrans( value_type tx, value_type ty, value_type tz );
+        void setTrans( const Vec3f& v );
+        void setTrans( const Vec3d& v );
+
+        inline Vec3f getTrans() const { return Vec3f(_mat[3][0],_mat[3][1],_mat[3][2]); }
+
+        // NOTE: negative scale not supported, use decompose()
+        inline Vec3d getScale() const {
+          Vec3f x_vec(_mat[0][0],_mat[0][1],_mat[0][2]);
+          Vec3f y_vec(_mat[1][0],_mat[1][1],_mat[1][2]);
+          Vec3f z_vec(_mat[2][0],_mat[2][1],_mat[2][2]);
+          return Vec3f(x_vec.length(), y_vec.length(), z_vec.length());
+        }
+
+        /** apply a 3x3 transform of v*M[0..2,0..2]. */
+        inline static Vec3f transform3x3(const Vec3f& v,const Matrixfa& m);
+
+        /** apply a 3x3 transform of v*M[0..2,0..2]. */
+        inline static Vec3d transform3x3(const Vec3d& v,const Matrixfa& m);
+
+        /** apply a 3x3 transform of M[0..2,0..2]*v. */
+        inline static Vec3f transform3x3(const Matrixfa& m,const Vec3f& v);
+
+        /** apply a 3x3 transform of M[0..2,0..2]*v. */
+        inline static Vec3d transform3x3(const Matrixfa& m,const Vec3d& v);
+
+        // basic Matrixfa multiplication, our workhorse methods.
+        void mult( const Matrixfa& a, const Matrixfa& b){multSSE(a, b);}
+        void preMult(const Matrixfa& m){preMultSSE(m);}
+        void postMult( const Matrixfa& m){postMultSSE(m);}
+
+	    inline void multSSE( const Matrixfa&, const Matrixfa& );
+        inline void preMultSSE( const Matrixfa& );
+        inline void postMultSSE( const Matrixfa& );
+
+		inline void mult4x3(const Matrixfa &lhs, const Matrixfa &rhs);
+        inline void preMult4x3( const Matrixfa& );
+        inline void postMult4x3( const Matrixfa& );
+
+        /** Optimized version of preMult(translate(v)); */
+        inline void preMultTranslate( const Vec3d& v );
+        inline void preMultTranslate( const Vec3f& v );
+        /** Optimized version of postMult(translate(v)); */
+        inline void postMultTranslate( const Vec3d& v );
+        inline void postMultTranslate( const Vec3f& v );
+
+        /** Optimized version of preMult(scale(v)); */
+        inline void preMultScale( const Vec3d& v );
+        inline void preMultScale( const Vec3f& v );
+        /** Optimized version of postMult(scale(v)); */
+        inline void postMultScale( const Vec3d& v );
+        inline void postMultScale( const Vec3f& v );
+
+        /** Optimized version of preMult(rotate(q)); */
+        inline void preMultRotate( const Quatf& q );
+        /** Optimized version of postMult(rotate(q)); */
+        inline void postMultRotate( const Quatf& q );
+
+		/** Optimized version of preMult(rotate(q)); */
+        inline void preMultRotate( const Quatd& q );
+        /** Optimized version of postMult(rotate(q)); */
+        inline void postMultRotate( const Quatd& q );
+
+        inline void operator *= ( const Matrixfa& other )
+        {    if( this == &other ) {
+                Matrixfa temp(other);
+                postMult( temp );
+            }
+            else postMult( other );
+        }
+
+		inline void operator *= (const value_type v);
+
+		inline void operator += (const Matrixfa &m);
+
+        inline Matrixfa operator * ( const Matrixfa &m ) const
+        {
+            osg::Matrixfa r;
+            r.mult(*this,m);
+            return  r;
+        }
+
+		void transpose(){
+			Matrixfa m(*this);
+			for(int i = 0; i < 4; i++){
+				for(int j = 0; j < 4; j++){
+					_mat[i][j] = m(j, i);
+				}
+			}
+		}
+
+		template<typename T> T to()const{
+			T p;
+			to(p);
+			return p;
+		}
+
+		template<typename T> void to(T &p)const{
+			p.x.set(_mat[0][0], _mat[0][1], _mat[0][2]);
+			p.y.set(_mat[1][0], _mat[1][1], _mat[1][2]);
+			p.z.set(_mat[2][0], _mat[2][1], _mat[2][2]);
+			p.p.set(_mat[3][0], _mat[3][1], _mat[3][2]);
+		}
+
+		template<typename T> void from(const T &p){
+			_mat[0][0]=(value_type)p.x.x;
+			_mat[0][1]=(value_type)p.x.y;
+			_mat[0][2]=(value_type)p.x.z;
+			_mat[0][3]=(value_type)0.0;
+
+			_mat[1][0]=(value_type)p.y.x;
+			_mat[1][1]=(value_type)p.y.y;
+			_mat[1][2]=(value_type)p.y.z;
+			_mat[1][3]=(value_type)0.0;
+
+			_mat[2][0]=(value_type)p.z.x;
+			_mat[2][1]=(value_type)p.z.y;
+			_mat[2][2]=(value_type)p.z.z;
+			_mat[2][3]=(value_type)0.0;
+
+			_mat[3][0]=(value_type)p.p.x;
+			_mat[3][1]=(value_type)p.p.y;
+			_mat[3][2]=(value_type)p.p.z;
+			_mat[3][3]=(value_type)1.0;
+		}
+
+		template<typename T> void asView(const T &p){
+			_mat[0][0]=(value_type)p.z.x;
+			_mat[1][0]=(value_type)p.z.y;
+			_mat[2][0]=(value_type)p.z.z;
+
+			_mat[0][1]=(value_type)p.y.x;
+			_mat[1][1]=(value_type)p.y.y;
+			_mat[2][1]=(value_type)p.y.z;
+
+			_mat[0][2]=(value_type)p.x.x;
+			_mat[1][2]=(value_type)p.x.y;
+			_mat[2][2]=(value_type)p.x.z;
+
+			_mat[0][3]=(value_type)0.0;
+			_mat[1][3]=(value_type)0.0;
+			_mat[2][3]=(value_type)0.0;
+			_mat[3][3]=(value_type)1.0;
+
+			_mat[3][0]=(value_type)-(p.p.x*_mat[0][0]+p.p.y*_mat[1][0]+p.p.z*_mat[2][0]);
+			_mat[3][1]=(value_type)-(p.p.x*_mat[0][1]+p.p.y*_mat[1][1]+p.p.z*_mat[2][1]);
+			_mat[3][2]=(value_type)-(p.p.x*_mat[0][2]+p.p.y*_mat[1][2]+p.p.z*_mat[2][2]);
+		}
+    protected:
+    union{
+		value_type _mat[4][4];
+		__m128 _vec[4];
+	};
+};
+
+template<typename T> Matrixfa toMatrixfa(const T &p)
+{
+	Matrixfa m;
+	m.from(p);
+	return m;
+}
+
+//static utility methods
+inline Matrixfa Matrixfa::identity(void)
+{
+    Matrixfa m;
+    m.makeIdentity();
+    return m;
+}
+
+inline Matrixfa Matrixfa::scale(value_type sx, value_type sy, value_type sz)
+{
+    Matrixfa m;
+    m.makeScale(sx,sy,sz);
+    return m;
+}
+
+inline Matrixfa Matrixfa::scale(const Vec3f& v )
+{
+    return scale(v.x(), v.y(), v.z() );
+}
+
+inline Matrixfa Matrixfa::scale(const Vec3d& v )
+{
+    return scale(v.x(), v.y(), v.z() );
+}
+
+inline Matrixfa Matrixfa::translate(value_type tx, value_type ty, value_type tz)
+{
+    Matrixfa m;
+    m.makeTranslate(tx,ty,tz);
+    return m;
+}
+
+inline Matrixfa Matrixfa::translate(const Vec3f& v )
+{
+    return translate(v.x(), v.y(), v.z() );
+}
+
+inline Matrixfa Matrixfa::translate(const Vec3d& v )
+{
+    return translate(v.x(), v.y(), v.z() );
+}
+
+inline Matrixfa Matrixfa::rotate( const Quatf& q )
+{
+    return Matrixfa(q);
+}
+inline Matrixfa Matrixfa::rotate( const Quatd& q )
+{
+    return Matrixfa(q);
+}
+inline Matrixfa Matrixfa::rotate(value_type angle, value_type x, value_type y, value_type z )
+{
+    Matrixfa m;
+    m.makeRotate(angle,x,y,z);
+    return m;
+}
+inline Matrixfa Matrixfa::rotate(value_type angle, const Vec3f& axis )
+{
+    Matrixfa m;
+    m.makeRotate(angle,axis);
+    return m;
+}
+inline Matrixfa Matrixfa::rotate(value_type angle, const Vec3d& axis )
+{
+    Matrixfa m;
+    m.makeRotate(angle,axis);
+    return m;
+}
+inline Matrixfa Matrixfa::rotate( value_type angle1, const Vec3f& axis1,
+                              value_type angle2, const Vec3f& axis2,
+                              value_type angle3, const Vec3f& axis3)
+{
+    Matrixfa m;
+    m.makeRotate(angle1,axis1,angle2,axis2,angle3,axis3);
+    return m;
+}
+inline Matrixfa Matrixfa::rotate( value_type angle1, const Vec3d& axis1,
+                              value_type angle2, const Vec3d& axis2,
+                              value_type angle3, const Vec3d& axis3)
+{
+    Matrixfa m;
+    m.makeRotate(angle1,axis1,angle2,axis2,angle3,axis3);
+    return m;
+}
+inline Matrixfa Matrixfa::rotate(const Vec3f& from, const Vec3f& to )
+{
+    Matrixfa m;
+    m.makeRotate(from,to);
+    return m;
+}
+inline Matrixfa Matrixfa::rotate(const Vec3d& from, const Vec3d& to )
+{
+    Matrixfa m;
+    m.makeRotate(from,to);
+    return m;
+}
+
+inline Matrixfa Matrixfa::inverse( const Matrixfa& matrix)
+{
+    Matrixfa m;
+    m.invert(matrix);
+    return m;
+}
+
+inline Matrixfa Matrixfa::inverse4x3( const Matrixfa& matrix)
+{
+    Matrixfa m;
+    m.invert(matrix);
+    return m;
+}
+
+inline Matrixfa Matrixfa::inverseTransformsSSE( const Matrixfa& matrix)
+{
+	Matrixfa m;
+    m.invertTransformsSSE(matrix);
+    return m;
+}
+
+inline Matrixfa Matrixfa::orthoNormal(const Matrixfa& matrix)
+{
+  Matrixfa m;
+  m.orthoNormalize(matrix);
+  return m;
+}
+
+inline Matrixfa Matrixfa::ortho(double left, double right,
+                            double bottom, double top,
+                            double zNear, double zFar)
+{
+    Matrixfa m;
+    m.makeOrtho(left,right,bottom,top,zNear,zFar);
+    return m;
+}
+
+inline Matrixfa Matrixfa::ortho2D(double left, double right,
+                              double bottom, double top)
+{
+    Matrixfa m;
+    m.makeOrtho2D(left,right,bottom,top);
+    return m;
+}
+
+inline Matrixfa Matrixfa::frustum(double left, double right,
+                              double bottom, double top,
+                              double zNear, double zFar)
+{
+    Matrixfa m;
+    m.makeFrustum(left,right,bottom,top,zNear,zFar);
+    return m;
+}
+
+inline Matrixfa Matrixfa::perspective(double fovy,double aspectRatio,
+                                  double zNear, double zFar)
+{
+    Matrixfa m;
+    m.makePerspective(fovy,aspectRatio,zNear,zFar);
+    return m;
+}
+
+inline Matrixfa Matrixfa::lookAt(const Vec3f& eye,const Vec3f& center,const Vec3f& up)
+{
+    Matrixfa m;
+    m.makeLookAt(eye,center,up);
+    return m;
+}
+
+inline Matrixfa Matrixfa::lookAt(const Vec3d& eye,const Vec3d& center,const Vec3d& up)
+{
+    Matrixfa m;
+    m.makeLookAt(eye,center,up);
+    return m;
+}
+
+inline Vec3f Matrixfa::postMult( const Vec3f& v ) const
+{
+    value_type d = 1.0f/(_mat[3][0]*v.x()+_mat[3][1]*v.y()+_mat[3][2]*v.z()+_mat[3][3]) ;
+    return Vec3f( (_mat[0][0]*v.x() + _mat[0][1]*v.y() + _mat[0][2]*v.z() + _mat[0][3])*d,
+        (_mat[1][0]*v.x() + _mat[1][1]*v.y() + _mat[1][2]*v.z() + _mat[1][3])*d,
+        (_mat[2][0]*v.x() + _mat[2][1]*v.y() + _mat[2][2]*v.z() + _mat[2][3])*d) ;
+}
+inline Vec3d Matrixfa::postMult( const Vec3d& v ) const
+{
+    value_type d = 1.0f/(_mat[3][0]*v.x()+_mat[3][1]*v.y()+_mat[3][2]*v.z()+_mat[3][3]) ;
+    return Vec3d( (_mat[0][0]*v.x() + _mat[0][1]*v.y() + _mat[0][2]*v.z() + _mat[0][3])*d,
+        (_mat[1][0]*v.x() + _mat[1][1]*v.y() + _mat[1][2]*v.z() + _mat[1][3])*d,
+        (_mat[2][0]*v.x() + _mat[2][1]*v.y() + _mat[2][2]*v.z() + _mat[2][3])*d) ;
+}
+
+inline Vec3f Matrixfa::preMult( const Vec3f& v ) const
+{
+    value_type d = 1.0f/(_mat[0][3]*v.x()+_mat[1][3]*v.y()+_mat[2][3]*v.z()+_mat[3][3]) ;
+    return Vec3f( (_mat[0][0]*v.x() + _mat[1][0]*v.y() + _mat[2][0]*v.z() + _mat[3][0])*d,
+        (_mat[0][1]*v.x() + _mat[1][1]*v.y() + _mat[2][1]*v.z() + _mat[3][1])*d,
+        (_mat[0][2]*v.x() + _mat[1][2]*v.y() + _mat[2][2]*v.z() + _mat[3][2])*d);
+}
+inline Vec3d Matrixfa::preMult( const Vec3d& v ) const
+{
+    value_type d = 1.0f/(_mat[0][3]*v.x()+_mat[1][3]*v.y()+_mat[2][3]*v.z()+_mat[3][3]) ;
+    return Vec3d( (_mat[0][0]*v.x() + _mat[1][0]*v.y() + _mat[2][0]*v.z() + _mat[3][0])*d,
+        (_mat[0][1]*v.x() + _mat[1][1]*v.y() + _mat[2][1]*v.z() + _mat[3][1])*d,
+        (_mat[0][2]*v.x() + _mat[1][2]*v.y() + _mat[2][2]*v.z() + _mat[3][2])*d);
+}
+
+//---
+inline Vec3f Matrixfa::postMult4x3( const Vec3f& v ) const
+{
+    value_type d = 1.0f/(_mat[3][0]*v.x()+_mat[3][1]*v.y()+_mat[3][2]*v.z()+_mat[3][3]) ;
+    return Vec3f( (_mat[0][0]*v.x() + _mat[0][1]*v.y() + _mat[0][2]*v.z())*d,
+        (_mat[1][0]*v.x() + _mat[1][1]*v.y() + _mat[1][2]*v.z())*d,
+        (_mat[2][0]*v.x() + _mat[2][1]*v.y() + _mat[2][2]*v.z())*d) ;
+}
+inline Vec3d Matrixfa::postMult4x3( const Vec3d& v ) const
+{
+    value_type d = 1.0f/(_mat[3][0]*v.x()+_mat[3][1]*v.y()+_mat[3][2]*v.z()+_mat[3][3]) ;
+    return Vec3d( (_mat[0][0]*v.x() + _mat[0][1]*v.y() + _mat[0][2]*v.z())*d,
+        (_mat[1][0]*v.x() + _mat[1][1]*v.y() + _mat[1][2]*v.z())*d,
+        (_mat[2][0]*v.x() + _mat[2][1]*v.y() + _mat[2][2]*v.z())*d) ;
+}
+
+inline Vec3f Matrixfa::preMult4x3( const Vec3f& v ) const
+{
+    value_type d = 1.0f/(_mat[3][3]) ;
+    return Vec3f( (_mat[0][0]*v.x() + _mat[1][0]*v.y() + _mat[2][0]*v.z() + _mat[3][0])*d,
+        (_mat[0][1]*v.x() + _mat[1][1]*v.y() + _mat[2][1]*v.z() + _mat[3][1])*d,
+        (_mat[0][2]*v.x() + _mat[1][2]*v.y() + _mat[2][2]*v.z() + _mat[3][2])*d);
+}
+inline Vec3d Matrixfa::preMult4x3( const Vec3d& v ) const
+{
+    value_type d = 1.0f/(_mat[3][3]) ;
+    return Vec3d( (_mat[0][0]*v.x() + _mat[1][0]*v.y() + _mat[2][0]*v.z() + _mat[3][0])*d,
+        (_mat[0][1]*v.x() + _mat[1][1]*v.y() + _mat[2][1]*v.z() + _mat[3][1])*d,
+        (_mat[0][2]*v.x() + _mat[1][2]*v.y() + _mat[2][2]*v.z() + _mat[3][2])*d);
+}
+//---
+
+inline Vec4f Matrixfa::postMult( const Vec4f& v ) const
+{
+    return Vec4f( (_mat[0][0]*v.x() + _mat[0][1]*v.y() + _mat[0][2]*v.z() + _mat[0][3]*v.w()),
+        (_mat[1][0]*v.x() + _mat[1][1]*v.y() + _mat[1][2]*v.z() + _mat[1][3]*v.w()),
+        (_mat[2][0]*v.x() + _mat[2][1]*v.y() + _mat[2][2]*v.z() + _mat[2][3]*v.w()),
+        (_mat[3][0]*v.x() + _mat[3][1]*v.y() + _mat[3][2]*v.z() + _mat[3][3]*v.w())) ;
+}
+inline Vec4d Matrixfa::postMult( const Vec4d& v ) const
+{
+    return Vec4d( (_mat[0][0]*v.x() + _mat[0][1]*v.y() + _mat[0][2]*v.z() + _mat[0][3]*v.w()),
+        (_mat[1][0]*v.x() + _mat[1][1]*v.y() + _mat[1][2]*v.z() + _mat[1][3]*v.w()),
+        (_mat[2][0]*v.x() + _mat[2][1]*v.y() + _mat[2][2]*v.z() + _mat[2][3]*v.w()),
+        (_mat[3][0]*v.x() + _mat[3][1]*v.y() + _mat[3][2]*v.z() + _mat[3][3]*v.w())) ;
+}
+
+inline Vec4f Matrixfa::preMult( const Vec4f& v ) const
+{
+    return Vec4f( (_mat[0][0]*v.x() + _mat[1][0]*v.y() + _mat[2][0]*v.z() + _mat[3][0]*v.w()),
+        (_mat[0][1]*v.x() + _mat[1][1]*v.y() + _mat[2][1]*v.z() + _mat[3][1]*v.w()),
+        (_mat[0][2]*v.x() + _mat[1][2]*v.y() + _mat[2][2]*v.z() + _mat[3][2]*v.w()),
+        (_mat[0][3]*v.x() + _mat[1][3]*v.y() + _mat[2][3]*v.z() + _mat[3][3]*v.w()));
+}
+inline Vec4d Matrixfa::preMult( const Vec4d& v ) const
+{
+    return Vec4d( (_mat[0][0]*v.x() + _mat[1][0]*v.y() + _mat[2][0]*v.z() + _mat[3][0]*v.w()),
+        (_mat[0][1]*v.x() + _mat[1][1]*v.y() + _mat[2][1]*v.z() + _mat[3][1]*v.w()),
+        (_mat[0][2]*v.x() + _mat[1][2]*v.y() + _mat[2][2]*v.z() + _mat[3][2]*v.w()),
+        (_mat[0][3]*v.x() + _mat[1][3]*v.y() + _mat[2][3]*v.z() + _mat[3][3]*v.w()));
+}
+inline Vec3f Matrixfa::transform3x3(const Vec3f& v,const Matrixfa& m)
+{
+    return Vec3f( (m._mat[0][0]*v.x() + m._mat[1][0]*v.y() + m._mat[2][0]*v.z()),
+                 (m._mat[0][1]*v.x() + m._mat[1][1]*v.y() + m._mat[2][1]*v.z()),
+                 (m._mat[0][2]*v.x() + m._mat[1][2]*v.y() + m._mat[2][2]*v.z()));
+}
+inline Vec3d Matrixfa::transform3x3(const Vec3d& v,const Matrixfa& m)
+{
+    return Vec3d( (m._mat[0][0]*v.x() + m._mat[1][0]*v.y() + m._mat[2][0]*v.z()),
+                 (m._mat[0][1]*v.x() + m._mat[1][1]*v.y() + m._mat[2][1]*v.z()),
+                 (m._mat[0][2]*v.x() + m._mat[1][2]*v.y() + m._mat[2][2]*v.z()));
+}
+
+inline Vec3f Matrixfa::transform3x3(const Matrixfa& m,const Vec3f& v)
+{
+    return Vec3f( (m._mat[0][0]*v.x() + m._mat[0][1]*v.y() + m._mat[0][2]*v.z()),
+                 (m._mat[1][0]*v.x() + m._mat[1][1]*v.y() + m._mat[1][2]*v.z()),
+                 (m._mat[2][0]*v.x() + m._mat[2][1]*v.y() + m._mat[2][2]*v.z()) ) ;
+}
+inline Vec3d Matrixfa::transform3x3(const Matrixfa& m,const Vec3d& v)
+{
+    return Vec3d( (m._mat[0][0]*v.x() + m._mat[0][1]*v.y() + m._mat[0][2]*v.z()),
+                 (m._mat[1][0]*v.x() + m._mat[1][1]*v.y() + m._mat[1][2]*v.z()),
+                 (m._mat[2][0]*v.x() + m._mat[2][1]*v.y() + m._mat[2][2]*v.z()) ) ;
+}
+
+inline void Matrixfa::preMultTranslate( const Vec3d& v )
+{
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        double tmp = v[i];
+        if (tmp == 0)
+            continue;
+        _mat[3][0] += tmp*_mat[i][0];
+        _mat[3][1] += tmp*_mat[i][1];
+        _mat[3][2] += tmp*_mat[i][2];
+        _mat[3][3] += tmp*_mat[i][3];
+    }
+}
+
+inline void Matrixfa::preMultTranslate( const Vec3f& v )
+{
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        float tmp = v[i];
+        if (tmp == 0)
+            continue;
+        _mat[3][0] += tmp*_mat[i][0];
+        _mat[3][1] += tmp*_mat[i][1];
+        _mat[3][2] += tmp*_mat[i][2];
+        _mat[3][3] += tmp*_mat[i][3];
+    }
+}
+
+inline void Matrixfa::postMultTranslate( const Vec3d& v )
+{
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        double tmp = v[i];
+        if (tmp == 0)
+            continue;
+        _mat[0][i] += tmp*_mat[0][3];
+        _mat[1][i] += tmp*_mat[1][3];
+        _mat[2][i] += tmp*_mat[2][3];
+        _mat[3][i] += tmp*_mat[3][3];
+    }
+}
+
+inline void Matrixfa::postMultTranslate( const Vec3f& v )
+{
+    for (unsigned i = 0; i < 3; ++i)
+    {
+        float tmp = v[i];
+        if (tmp == 0)
+            continue;
+        _mat[0][i] += tmp*_mat[0][3];
+        _mat[1][i] += tmp*_mat[1][3];
+        _mat[2][i] += tmp*_mat[2][3];
+        _mat[3][i] += tmp*_mat[3][3];
+    }
+}
+
+inline void Matrixfa::preMultScale( const Vec3d& v )
+{
+    _mat[0][0] *= v[0]; _mat[0][1] *= v[0]; _mat[0][2] *= v[0]; _mat[0][3] *= v[0];
+    _mat[1][0] *= v[1]; _mat[1][1] *= v[1]; _mat[1][2] *= v[1]; _mat[1][3] *= v[1];
+    _mat[2][0] *= v[2]; _mat[2][1] *= v[2]; _mat[2][2] *= v[2]; _mat[2][3] *= v[2];
+}
+
+inline void Matrixfa::preMultScale( const Vec3f& v )
+{
+    _mat[0][0] *= v[0]; _mat[0][1] *= v[0]; _mat[0][2] *= v[0]; _mat[0][3] *= v[0];
+    _mat[1][0] *= v[1]; _mat[1][1] *= v[1]; _mat[1][2] *= v[1]; _mat[1][3] *= v[1];
+    _mat[2][0] *= v[2]; _mat[2][1] *= v[2]; _mat[2][2] *= v[2]; _mat[2][3] *= v[2];
+}
+
+inline void Matrixfa::postMultScale( const Vec3d& v )
+{
+    _mat[0][0] *= v[0]; _mat[1][0] *= v[0]; _mat[2][0] *= v[0]; _mat[3][0] *= v[0];
+    _mat[0][1] *= v[1]; _mat[1][1] *= v[1]; _mat[2][1] *= v[1]; _mat[3][1] *= v[1];
+    _mat[0][2] *= v[2]; _mat[1][2] *= v[2]; _mat[2][2] *= v[2]; _mat[3][2] *= v[2];
+}
+
+inline void Matrixfa::postMultScale( const Vec3f& v )
+{
+    _mat[0][0] *= v[0]; _mat[1][0] *= v[0]; _mat[2][0] *= v[0]; _mat[3][0] *= v[0];
+    _mat[0][1] *= v[1]; _mat[1][1] *= v[1]; _mat[2][1] *= v[1]; _mat[3][1] *= v[1];
+    _mat[0][2] *= v[2]; _mat[1][2] *= v[2]; _mat[2][2] *= v[2]; _mat[3][2] *= v[2];
+}
+
+
+inline void Matrixfa::preMultRotate( const Quatf& q )
+{
+    if (q.zeroRotation())
+        return;
+    Matrixfa r;
+    r.setRotate(q);
+    preMult(r);
+}
+
+inline void Matrixfa::postMultRotate( const Quatf& q )
+{
+    if (q.zeroRotation())
+        return;
+    Matrixfa r;
+    r.setRotate(q);
+    postMult(r);
+}
+inline void Matrixfa::preMultRotate( const Quatd& q )
+{
+    if (q.zeroRotation())
+        return;
+    Matrixfa r;
+    r.setRotate(q);
+    preMult(r);
+}
+
+inline void Matrixfa::postMultRotate( const Quatd& q )
+{
+    if (q.zeroRotation())
+        return;
+    Matrixfa r;
+    r.setRotate(q);
+    postMult(r);
+}
+
+inline Vec3f operator* (const Vec3f& v, const Matrixfa& m )
+{
+    return m.preMult(v);
+}
+inline Vec3d operator* (const Vec3d& v, const Matrixfa& m )
+{
+    return m.preMult(v);
+}
+inline Vec4f operator* (const Vec4f& v, const Matrixfa& m )
+{
+    return m.preMult(v);
+}
+inline Vec4d operator* (const Vec4d& v, const Matrixfa& m )
+{
+    return m.preMult(v);
+}
+
+inline Matrixfa operator* (Matrixfa::value_type v, const Matrixfa& m )
+{
+	auto r = m;
+	r *= v;
+	return r;
+}
+
+inline Matrixfa operator* (const Matrixfa& m, Matrixfa::value_type v)
+{
+	auto r = m;
+	r *= v;
+	return r;
+}
+
+inline Matrixfa operator+ (const Matrixfa &m1, const Matrixfa& m2)
+{
+	auto r = m1;
+	r += m2;
+	return r;
+}
+
+inline Vec3f Matrixfa::operator* (const Vec3f& v) const
+{
+    return postMult(v);
+}
+inline Vec3d Matrixfa::operator* (const Vec3d& v) const
+{
+    return postMult(v);
+}
+inline Vec4f Matrixfa::operator* (const Vec4f& v) const
+{
+    return postMult(v);
+}
+inline Vec4d Matrixfa::operator* (const Vec4d& v) const
+{
+    return postMult(v);
+}
+
+} //namespace osg
+
+template <class S>
+S& operator >>(S& stream, osg::Matrixfa &M)
+{
+	for(int i=0; i<16; ++i)
+	    stream >> M[i];
+	return stream;
+}
+
+#define Matrix_implementation Matrixfa
+#include "Matrix_set_defines.inl"
+#include "Matrix_common.inl"
+#include "Matrixfa.inl"
+#include "Matrix_unset_defines.inl"
+#undef Matrix_implementation

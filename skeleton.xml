@@ -1,0 +1,650 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <contributor>
+      <author/>
+      <authoring_tool>FBX COLLADA exporter</authoring_tool>
+      <comments/>
+    </contributor>
+    <created>2026-10-25T11:13:08Z</created>
+    <keywords/>
+    <modified>2026-10-25T11:13:08Z</modified>
+    <revision/>
+    <subject/>
+    <title/>
+    <unit meter="0.010000" name="centimeter"/>
+    <up_axis>Y_UP</up_axis>
+  </asset>
+  <library_visual_scenes>
+    <visual_scene id="123" name="123">
+      <node name="RootNode" id="RootNode" sid="RootNode" type="JOINT">
+        <matrix sid="matrix">1.000000 0.000000 0.000003 0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+        <extra>
+          <technique profile="FCOLLADA">
+            <visibility>1.000000</visibility>
+          </technique>	
+		</extra>
+		<node name="typeV" id="typeV" sid="typeV" type="JOINT">
+			<matrix sid="matrix">1.000000 0.000000 0.000003 0.002476 0.000000 1.000000 0.000000 0.000000 -0.000003 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+			<extra>
+			<technique profile="FCOLLADA">
+				<visibility>1.000000</visibility>
+			</technique>
+			</extra>
+			<node name="typeV_Pelvis" id="typeV_Pelvis" sid="typeV_Pelvis" type="JOINT">
+          <matrix sid="matrix">-0.034899 0.999391 0.000000 0.000000 0.999391 0.034899 -0.000001 0.915000 -0.000001 0.000000 -1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+          <extra>
+            <technique profile="FCOLLADA">
+              <visibility>1.000000</visibility>
+            </technique>
+          </extra>
+          <node name="typeV_Spine" id="typeV_Spine" sid="typeV_Spine" type="JOINT">
+            <matrix sid="matrix">0.992546 -0.121868 0.000000 0.050883 0.121868 0.992546 0.000004 -0.019667 -0.000001 -0.000004 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+            <extra>
+              <technique profile="FCOLLADA">
+                <visibility>1.000000</visibility>
+              </technique>
+            </extra>
+            <node name="typeV_Spine1" id="typeV_Spine1" sid="typeV_Spine1" type="JOINT">
+              <matrix sid="matrix">0.997564 0.069756 0.000000 0.146388 -0.069756 0.997564 -0.000001 -0.000121 -0.000000 0.000001 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+              <extra>
+                <technique profile="FCOLLADA">
+                  <visibility>1.000000</visibility>
+                </technique>
+              </extra>
+              <node name="typeV_Spine2" id="typeV_Spine2" sid="typeV_Spine2" type="JOINT">
+                <matrix sid="matrix">0.999848 0.017452 0.000000 0.151971 -0.017452 0.999848 -0.000001 -0.000120 -0.000000 0.000001 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                <extra>
+                  <technique profile="FCOLLADA">
+                    <visibility>1.000000</visibility>
+                  </technique>
+                </extra>
+                <node name="typeV_Neck" id="typeV_Neck" sid="typeV_Neck" type="JOINT">
+                  <matrix sid="matrix">0.984808 -0.173648 -0.000000 0.213242 0.173648 0.984808 0.000001 0.003781 0.000000 -0.000001 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                  <extra>
+                    <technique profile="FCOLLADA">
+                      <visibility>1.000000</visibility>
+                    </technique>
+                  </extra>
+                  <node name="typeV_Head" id="typeV_Head" sid="typeV_Head" type="JOINT">
+                    <matrix sid="matrix">0.984807 0.173650 0.000001 0.073368 -0.173650 0.984807 0.000001 -0.000000 -0.000000 -0.000001 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                    <extra>
+                      <technique profile="FCOLLADA">
+                        <visibility>1.000000</visibility>
+                      </technique>
+                    </extra>
+                    <node name="typeV_HeadNub" id="typeV_HeadNub" sid="typeV_HeadNub" type="JOINT">
+                      <matrix sid="matrix">1.000000 0.000000 -0.000000 0.185794 -0.000000 1.000000 0.000000 -0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                      <extra>
+                        <technique profile="FCOLLADA">
+                          <visibility>1.000000</visibility>
+                        </technique>
+                      </extra>
+                    </node>
+                  </node>
+                </node>
+                <node name="typeV_L_Clavicle" id="typeV_L_Clavicle" sid="typeV_L_Clavicle" type="JOINT">
+                  <matrix sid="matrix">0.000000 -0.000796 1.000000 0.154853 -0.000000 -1.000000 -0.000796 0.009584 1.000000 0.000000 -0.000000 0.040000 0.000000 0.000000 0.000000 1.000000</matrix>
+                  <extra>
+                    <technique profile="FCOLLADA">
+                      <visibility>1.000000</visibility>
+                    </technique>
+                  </extra>
+                  <node name="typeV_L_UpperArm" id="typeV_L_UpperArm" sid="typeV_L_UpperArm" type="JOINT">
+                    <matrix sid="matrix">0.866025 -0.000000 0.500001 0.136025 0.000397 1.000000 -0.000688 0.000000 -0.500000 0.000794 0.866025 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                    <extra>
+                      <technique profile="FCOLLADA">
+                        <visibility>1.000000</visibility>
+                      </technique>
+                    </extra>
+                    <node name="typeV_L_Forearm" id="typeV_L_Forearm" sid="typeV_L_Forearm" type="JOINT">
+                      <matrix sid="matrix">0.766044 0.642788 0.000000 0.283193 -0.642788 0.766044 0.000000 0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                      <extra>
+                        <technique profile="FCOLLADA">
+                          <visibility>1.000000</visibility>
+                        </technique>
+                      </extra>
+                      <node name="typeV_L_Hand" id="typeV_L_Hand" sid="typeV_L_Hand" type="JOINT">
+                        <matrix sid="matrix">1.000000 -0.000006 0.000000 0.254740 -0.000000 0.000000 1.000000 -0.000000 -0.000006 -1.000000 0.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                        <extra>
+                          <technique profile="FCOLLADA">
+                            <visibility>1.000000</visibility>
+                          </technique>
+                        </extra>
+                        <node name="typeV_L_Finger0" id="typeV_L_Finger0" sid="typeV_L_Finger0" type="JOINT">
+                          <matrix sid="matrix">0.634849 0.582361 0.507763 0.014381 0.498886 0.192855 -0.844938 0.019958 -0.589983 0.789724 -0.168098 -0.020162 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_L_Finger01" id="typeV_L_Finger01" sid="typeV_L_Finger01" type="JOINT">
+                            <matrix sid="matrix">0.968718 -0.248166 -0.000000 0.054608 0.248166 0.968717 0.000000 -0.000000 0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_L_Finger02" id="typeV_L_Finger02" sid="typeV_L_Finger02" type="JOINT">
+                              <matrix sid="matrix">0.971834 0.235667 -0.000000 0.034350 -0.235667 0.971834 0.000000 0.000000 0.000000 -0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_L_Finger0Nub" id="typeV_L_Finger0Nub" sid="typeV_L_Finger0Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 -0.000000 -0.000000 0.024732 0.000000 1.000000 0.000000 -0.000000 -0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_L_Finger1" id="typeV_L_Finger1" sid="typeV_L_Finger1" type="JOINT">
+                          <matrix sid="matrix">0.887845 -0.437608 0.142232 0.089794 0.442296 0.896868 -0.001502 0.005964 -0.126906 0.064242 0.989832 -0.031607 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_L_Finger11" id="typeV_L_Finger11" sid="typeV_L_Finger11" type="JOINT">
+                            <matrix sid="matrix">0.984588 -0.174888 0.000000 0.042319 0.174888 0.984588 -0.000000 0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_L_Finger12" id="typeV_L_Finger12" sid="typeV_L_Finger12" type="JOINT">
+                              <matrix sid="matrix">0.991740 -0.128260 -0.000000 0.027480 0.128260 0.991740 0.000000 0.000000 0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_L_Finger1Nub" id="typeV_L_Finger1Nub" sid="typeV_L_Finger1Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 0.000000 0.000000 0.024732 -0.000000 1.000000 -0.000000 0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_L_Finger2" id="typeV_L_Finger2" sid="typeV_L_Finger2" type="JOINT">
+                          <matrix sid="matrix">0.844463 -0.534470 -0.034977 0.091120 0.533595 0.845149 -0.031607 -0.000268 0.046454 0.008028 0.998888 -0.006358 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_L_Finger21" id="typeV_L_Finger21" sid="typeV_L_Finger21" type="JOINT">
+                            <matrix sid="matrix">0.989351 -0.145549 0.000000 0.048964 0.145549 0.989351 0.000000 -0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_L_Finger22" id="typeV_L_Finger22" sid="typeV_L_Finger22" type="JOINT">
+                              <matrix sid="matrix">0.989351 -0.145549 -0.000000 0.029145 0.145549 0.989351 0.000000 0.000000 0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_L_Finger2Nub" id="typeV_L_Finger2Nub" sid="typeV_L_Finger2Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 0.000000 -0.000000 0.026231 -0.000000 1.000000 0.000000 -0.000000 0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_L_Finger3" id="typeV_L_Finger3" sid="typeV_L_Finger3" type="JOINT">
+                          <matrix sid="matrix">0.822283 -0.540896 -0.176867 0.086662 0.551437 0.834118 0.012813 0.002743 0.140597 -0.108067 0.984152 0.015626 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_L_Finger31" id="typeV_L_Finger31" sid="typeV_L_Finger31" type="JOINT">
+                            <matrix sid="matrix">0.980378 -0.197128 0.000000 0.046166 0.197128 0.980378 0.000000 -0.000000 -0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_L_Finger32" id="typeV_L_Finger32" sid="typeV_L_Finger32" type="JOINT">
+                              <matrix sid="matrix">0.980378 -0.197128 0.000000 0.027480 0.197128 0.980378 -0.000000 0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_L_Finger3Nub" id="typeV_L_Finger3Nub" sid="typeV_L_Finger3Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 -0.000000 0.000000 0.024732 0.000000 1.000000 0.000000 -0.000000 -0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_L_Finger4" id="typeV_L_Finger4" sid="typeV_L_Finger4" type="JOINT">
+                          <matrix sid="matrix">0.745878 -0.562811 -0.356245 0.076585 0.578236 0.812588 -0.073096 0.010582 0.330619 -0.151473 0.931529 0.036176 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_L_Finger41" id="typeV_L_Finger41" sid="typeV_L_Finger41" type="JOINT">
+                            <matrix sid="matrix">0.989351 -0.145549 0.000000 0.036465 0.145549 0.989351 0.000000 0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_L_Finger42" id="typeV_L_Finger42" sid="typeV_L_Finger42" type="JOINT">
+                              <matrix sid="matrix">0.993828 -0.110932 -0.000000 0.023678 0.110932 0.993828 -0.000000 0.000000 0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_L_Finger4Nub" id="typeV_L_Finger4Nub" sid="typeV_L_Finger4Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 0.000000 -0.000000 0.021311 -0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="__conn_hand_L" id="__conn_hand_L" sid="__conn_hand_L">
+                          <matrix sid="matrix">0.173625 -0.207720 0.962656 0.071777 0.017456 0.978000 0.207881 0.040242 -0.984661 -0.019290 0.173430 -0.012165 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                        </node>
+                      </node>
+                      <node name="typeV_L_ForeTwist" id="typeV_L_ForeTwist" sid="typeV_L_ForeTwist" type="JOINT">
+                        <matrix sid="matrix">1.000000 0.000000 -0.000000 0.000000 -0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                        <extra>
+                          <technique profile="FCOLLADA">
+                            <visibility>1.000000</visibility>
+                          </technique>
+                        </extra>
+                        <node name="typeV_L_ForeTwist1" id="typeV_L_ForeTwist1" sid="typeV_L_ForeTwist1" type="JOINT">
+                          <matrix sid="matrix">1.000000 -0.000000 0.000000 0.127370 0.000000 1.000000 -0.000000 -0.000000 0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                        </node>
+                      </node>
+                    </node>
+                    <node name="typeV_LUpArmTwist" id="typeV_LUpArmTwist" sid="typeV_LUpArmTwist" type="JOINT">
+                      <matrix sid="matrix">1.000000 0.000000 0.000000 0.000000 0.000000 0.985110 -0.171925 0.000000 -0.000000 0.171925 0.985110 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                      <extra>
+                        <technique profile="FCOLLADA">
+                          <visibility>1.000000</visibility>
+                        </technique>
+                      </extra>
+                      <node name="typeV_LUpArmTwist1" id="typeV_LUpArmTwist1" sid="typeV_LUpArmTwist1" type="JOINT">
+                        <matrix sid="matrix">1.000000 -0.000000 0.000000 0.141597 -0.000000 0.996270 0.086284 0.000000 -0.000000 -0.086284 0.996270 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                        <extra>
+                          <technique profile="FCOLLADA">
+                            <visibility>1.000000</visibility>
+                          </technique>
+                        </extra>
+                      </node>
+                    </node>
+                  </node>
+                </node>
+                <node name="typeV_R_Clavicle" id="typeV_R_Clavicle" sid="typeV_R_Clavicle" type="JOINT">
+                  <matrix sid="matrix">0.000000 -0.000796 -1.000000 0.154852 0.000000 -1.000000 0.000796 0.009585 -1.000000 -0.000000 -0.000000 -0.040000 0.000000 0.000000 0.000000 1.000000</matrix>
+                  <extra>
+                    <technique profile="FCOLLADA">
+                      <visibility>1.000000</visibility>
+                    </technique>
+                  </extra>
+                  <node name="typeV_R_UpperArm" id="typeV_R_UpperArm" sid="typeV_R_UpperArm" type="JOINT">
+                    <matrix sid="matrix">0.866025 -0.000004 -0.500000 0.136025 0.000401 1.000000 0.000686 0.000000 0.500000 -0.000794 0.866025 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                    <extra>
+                      <technique profile="FCOLLADA">
+                        <visibility>1.000000</visibility>
+                      </technique>
+                    </extra>
+                    <node name="typeV_R_Forearm" id="typeV_R_Forearm" sid="typeV_R_Forearm" type="JOINT">
+                      <matrix sid="matrix">0.766044 0.642788 -0.000000 0.283193 -0.642788 0.766044 0.000000 0.000000 -0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                      <extra>
+                        <technique profile="FCOLLADA">
+                          <visibility>1.000000</visibility>
+                        </technique>
+                      </extra>
+                      <node name="typeV_R_Hand" id="typeV_R_Hand" sid="typeV_R_Hand" type="JOINT">
+                        <matrix sid="matrix">1.000000 -0.000006 0.000000 0.254740 0.000000 0.000000 -1.000000 -0.000000 0.000006 1.000000 0.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                        <extra>
+                          <technique profile="FCOLLADA">
+                            <visibility>1.000000</visibility>
+                          </technique>
+                        </extra>
+                        <node name="typeV_R_Finger0" id="typeV_R_Finger0" sid="typeV_R_Finger0" type="JOINT">
+                          <matrix sid="matrix">0.634849 0.582361 -0.507763 0.014381 0.498886 0.192855 0.844938 0.019958 0.589983 -0.789724 -0.168098 0.020162 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_R_Finger01" id="typeV_R_Finger01" sid="typeV_R_Finger01" type="JOINT">
+                            <matrix sid="matrix">0.968718 -0.248166 0.000000 0.054608 0.248166 0.968717 -0.000000 -0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_R_Finger02" id="typeV_R_Finger02" sid="typeV_R_Finger02" type="JOINT">
+                              <matrix sid="matrix">0.971834 0.235667 -0.000000 0.034350 -0.235667 0.971834 -0.000000 0.000000 0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_R_Finger0Nub" id="typeV_R_Finger0Nub" sid="typeV_R_Finger0Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 -0.000000 -0.000000 0.024732 0.000000 1.000000 -0.000000 0.000000 -0.000000 -0.000000 -1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_R_Finger1" id="typeV_R_Finger1" sid="typeV_R_Finger1" type="JOINT">
+                          <matrix sid="matrix">0.887845 -0.437608 -0.142232 0.089794 0.442296 0.896868 0.001502 0.005964 0.126906 -0.064242 0.989832 0.031607 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_R_Finger11" id="typeV_R_Finger11" sid="typeV_R_Finger11" type="JOINT">
+                            <matrix sid="matrix">0.984588 -0.174888 0.000000 0.042319 0.174888 0.984588 0.000000 0.000000 -0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_R_Finger12" id="typeV_R_Finger12" sid="typeV_R_Finger12" type="JOINT">
+                              <matrix sid="matrix">0.991740 -0.128260 0.000000 0.027480 0.128260 0.991740 -0.000000 0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_R_Finger1Nub" id="typeV_R_Finger1Nub" sid="typeV_R_Finger1Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 0.000000 -0.000000 0.024732 -0.000000 1.000000 0.000000 -0.000000 -0.000000 0.000000 -1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_R_Finger2" id="typeV_R_Finger2" sid="typeV_R_Finger2" type="JOINT">
+                          <matrix sid="matrix">0.844463 -0.534470 0.034977 0.091120 0.533595 0.845149 0.031607 -0.000268 -0.046454 -0.008028 0.998888 0.006358 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_R_Finger21" id="typeV_R_Finger21" sid="typeV_R_Finger21" type="JOINT">
+                            <matrix sid="matrix">0.989351 -0.145549 0.000000 0.048964 0.145549 0.989351 -0.000000 0.000000 -0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_R_Finger22" id="typeV_R_Finger22" sid="typeV_R_Finger22" type="JOINT">
+                              <matrix sid="matrix">0.989351 -0.145549 0.000000 0.029145 0.145549 0.989351 0.000000 0.000000 -0.000000 -0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_R_Finger2Nub" id="typeV_R_Finger2Nub" sid="typeV_R_Finger2Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 0.000000 -0.000000 0.026231 -0.000000 1.000000 0.000000 0.000000 -0.000000 0.000000 -1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_R_Finger3" id="typeV_R_Finger3" sid="typeV_R_Finger3" type="JOINT">
+                          <matrix sid="matrix">0.822283 -0.540896 0.176867 0.086662 0.551437 0.834118 -0.012813 0.002743 -0.140597 0.108067 0.984152 -0.015626 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_R_Finger31" id="typeV_R_Finger31" sid="typeV_R_Finger31" type="JOINT">
+                            <matrix sid="matrix">0.980378 -0.197128 -0.000000 0.046166 0.197128 0.980378 -0.000000 0.000000 0.000000 -0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_R_Finger32" id="typeV_R_Finger32" sid="typeV_R_Finger32" type="JOINT">
+                              <matrix sid="matrix">0.980378 -0.197128 -0.000000 0.027480 0.197128 0.980378 -0.000000 0.000000 0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_R_Finger3Nub" id="typeV_R_Finger3Nub" sid="typeV_R_Finger3Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 0.000000 0.000000 0.024732 -0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 -1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="typeV_R_Finger4" id="typeV_R_Finger4" sid="typeV_R_Finger4" type="JOINT">
+                          <matrix sid="matrix">0.745877 -0.562811 0.356245 0.076585 0.578236 0.812588 0.073096 0.010582 -0.330619 0.151473 0.931529 -0.036176 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                          <node name="typeV_R_Finger41" id="typeV_R_Finger41" sid="typeV_R_Finger41" type="JOINT">
+                            <matrix sid="matrix">0.989351 -0.145549 0.000000 0.036465 0.145549 0.989351 0.000000 0.000000 -0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                            <extra>
+                              <technique profile="FCOLLADA">
+                                <visibility>1.000000</visibility>
+                              </technique>
+                            </extra>
+                            <node name="typeV_R_Finger42" id="typeV_R_Finger42" sid="typeV_R_Finger42" type="JOINT">
+                              <matrix sid="matrix">0.993828 -0.110932 -0.000000 0.023678 0.110932 0.993828 0.000000 0.000000 0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                              <extra>
+                                <technique profile="FCOLLADA">
+                                  <visibility>1.000000</visibility>
+                                </technique>
+                              </extra>
+                              <node name="typeV_R_Finger4Nub" id="typeV_R_Finger4Nub" sid="typeV_R_Finger4Nub" type="JOINT">
+                                <matrix sid="matrix">1.000000 -0.000000 0.000000 0.021311 0.000000 1.000000 -0.000000 -0.000000 0.000000 0.000000 -1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                                <extra>
+                                  <technique profile="FCOLLADA">
+                                    <visibility>1.000000</visibility>
+                                  </technique>
+                                </extra>
+                              </node>
+                            </node>
+                          </node>
+                        </node>
+                        <node name="__conn_hand_R" id="__conn_hand_R" sid="__conn_hand_R">
+                          <matrix sid="matrix">0.173622 -0.207715 -0.962658 0.071775 0.017451 0.978001 -0.207878 0.040241 0.984662 0.019293 0.173427 0.012163 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                        </node>
+                      </node>
+                      <node name="typeV_R_ForeTwist" id="typeV_R_ForeTwist" sid="typeV_R_ForeTwist" type="JOINT">
+                        <matrix sid="matrix">1.000000 -0.000000 -0.000000 0.000000 0.000000 1.000000 0.000000 0.000000 -0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                        <extra>
+                          <technique profile="FCOLLADA">
+                            <visibility>1.000000</visibility>
+                          </technique>
+                        </extra>
+                        <node name="typeV_R_ForeTwist1" id="typeV_R_ForeTwist1" sid="typeV_R_ForeTwist1" type="JOINT">
+                          <matrix sid="matrix">1.000000 -0.000000 -0.000000 0.127370 0.000000 1.000000 0.000000 -0.000000 -0.000000 -0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                          <extra>
+                            <technique profile="FCOLLADA">
+                              <visibility>1.000000</visibility>
+                            </technique>
+                          </extra>
+                        </node>
+                      </node>
+                    </node>
+                    <node name="typeV_RUpArmTwist" id="typeV_RUpArmTwist" sid="typeV_RUpArmTwist" type="JOINT">
+                      <matrix sid="matrix">1.000000 -0.000000 -0.000000 0.000000 0.000000 0.985110 0.171925 0.000000 -0.000000 -0.171925 0.985110 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                      <extra>
+                        <technique profile="FCOLLADA">
+                          <visibility>1.000000</visibility>
+                        </technique>
+                      </extra>
+                      <node name="typeV_RUpArmTwist1" id="typeV_RUpArmTwist1" sid="typeV_RUpArmTwist1" type="JOINT">
+                        <matrix sid="matrix">1.000000 0.000000 0.000000 0.141597 -0.000000 0.996270 -0.086284 0.000000 -0.000000 0.086284 0.996270 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                        <extra>
+                          <technique profile="FCOLLADA">
+                            <visibility>1.000000</visibility>
+                          </technique>
+                        </extra>
+                      </node>
+                    </node>
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+          <node name="typeV_L_Thigh" id="typeV_L_Thigh" sid="typeV_L_Thigh" type="JOINT">
+            <matrix sid="matrix">-0.988477 0.042654 -0.145235 -0.000000 0.045548 0.998823 -0.016659 0.000000 0.144354 -0.023082 -0.989257 0.101415 0.000000 0.000000 0.000000 1.000000</matrix>
+            <extra>
+              <technique profile="FCOLLADA">
+                <visibility>1.000000</visibility>
+              </technique>
+            </extra>
+            <node name="typeV_L_Calf" id="typeV_L_Calf" sid="typeV_L_Calf" type="JOINT">
+              <matrix sid="matrix">0.976435 0.215812 0.000000 0.438724 -0.215812 0.976435 0.000000 -0.000000 -0.000000 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+              <extra>
+                <technique profile="FCOLLADA">
+                  <visibility>1.000000</visibility>
+                </technique>
+              </extra>
+              <node name="typeV_L_Foot" id="typeV_L_Foot" sid="typeV_L_Foot" type="JOINT">
+                <matrix sid="matrix">0.988757 -0.134228 -0.065904 0.398412 0.137422 0.989417 0.046576 0.000000 0.058954 -0.055109 0.996738 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                <extra>
+                  <technique profile="FCOLLADA">
+                    <visibility>1.000000</visibility>
+                  </technique>
+                </extra>
+                <node name="typeV_L_Toe0" id="typeV_L_Toe0" sid="typeV_L_Toe0" type="JOINT">
+                  <matrix sid="matrix">-0.103955 -0.994582 -0.000569 0.083426 0.994052 -0.103881 -0.032699 0.116021 0.032463 -0.003965 0.999465 -0.000904 0.000000 0.000000 0.000000 1.000000</matrix>
+                  <extra>
+                    <technique profile="FCOLLADA">
+                      <visibility>1.000000</visibility>
+                    </technique>
+                  </extra>
+                  <node name="typeV_L_Toe0Nub" id="typeV_L_Toe0Nub" sid="typeV_L_Toe0Nub" type="JOINT">
+                    <matrix sid="matrix">1.000000 0.000000 0.000000 0.047417 -0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 -1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                    <extra>
+                      <technique profile="FCOLLADA">
+                        <visibility>1.000000</visibility>
+                      </technique>
+                    </extra>
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+          <node name="typeV_R_Thigh" id="typeV_R_Thigh" sid="typeV_R_Thigh" type="JOINT">
+            <matrix sid="matrix">-0.988478 0.042654 0.145234 0.000000 0.045548 0.998823 0.016656 -0.000000 -0.144353 0.023079 -0.989257 -0.101415 0.000000 0.000000 0.000000 1.000000</matrix>
+            <extra>
+              <technique profile="FCOLLADA">
+                <visibility>1.000000</visibility>
+              </technique>
+            </extra>
+            <node name="typeV_R_Calf" id="typeV_R_Calf" sid="typeV_R_Calf" type="JOINT">
+              <matrix sid="matrix">0.976435 0.215812 -0.000000 0.438724 -0.215812 0.976435 0.000000 0.000000 -0.000000 0.000000 1.000000 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+              <extra>
+                <technique profile="FCOLLADA">
+                  <visibility>1.000000</visibility>
+                </technique>
+              </extra>
+              <node name="typeV_R_Foot" id="typeV_R_Foot" sid="typeV_R_Foot" type="JOINT">
+                <matrix sid="matrix">0.988757 -0.134228 0.065904 0.398412 0.137422 0.989417 -0.046576 -0.000000 -0.058954 0.055109 0.996738 0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                <extra>
+                  <technique profile="FCOLLADA">
+                    <visibility>1.000000</visibility>
+                  </technique>
+                </extra>
+                <node name="typeV_R_Toe0" id="typeV_R_Toe0" sid="typeV_R_Toe0" type="JOINT">
+                  <matrix sid="matrix">-0.103955 -0.994582 0.000569 0.083426 0.994052 -0.103881 0.032699 0.116021 -0.032463 0.003965 0.999465 0.000904 0.000000 0.000000 0.000000 1.000000</matrix>
+                  <extra>
+                    <technique profile="FCOLLADA">
+                      <visibility>1.000000</visibility>
+                    </technique>
+                  </extra>
+                  <node name="typeV_R_Toe0Nub" id="typeV_R_Toe0Nub" sid="typeV_R_Toe0Nub" type="JOINT">
+                    <matrix sid="matrix">1.000000 -0.000000 0.000000 0.047417 0.000000 1.000000 0.000000 0.000000 -0.000000 0.000000 1.000000 -0.000000 0.000000 0.000000 0.000000 1.000000</matrix>
+                    <extra>
+                      <technique profile="FCOLLADA">
+                        <visibility>1.000000</visibility>
+                      </technique>
+                    </extra>
+                  </node>
+                </node>
+              </node>
+            </node>
+          </node>
+		</node>
+	  </node>
+      </node>
+	  <extra>
+        <technique profile="MAX3D">
+          <frame_rate>24.000000</frame_rate>
+        </technique>
+        <technique profile="FCOLLADA">
+          <start_time>0.041667</start_time>
+          <end_time>8.333333</end_time>
+        </technique>
+      </extra>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#123"/>
+  </scene>
+</COLLADA>

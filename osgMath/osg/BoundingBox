@@ -1,0 +1,563 @@
+/* -*-c++-*- OpenSceneGraph - Copyright (C) 1998-2006 Robert Osfield
+ *
+ * This library is open source and may be redistributed and/or modified under
+ * the terms of the OpenSceneGraph Public License (OSGPL) version 0.0 or
+ * (at your option) any later version.  The full license is in LICENSE file
+ * included with this distribution, and on the openscenegraph.org website.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * OpenSceneGraph Public License for more details.
+*/
+
+#pragma once
+
+#include <osg/Export>
+#include <osg/Vec3d>
+#include <float.h>
+#include <algorithm>
+
+#include <cmath>
+
+#include "IntersectionType.h"
+
+namespace osg {
+
+template<typename VT>
+class BoundingSphereImpl;
+
+/** General purpose axis-aligned bounding box class for enclosing objects/vertices.
+  * Bounds leaf objects in a scene such as osg::Drawable objects. Used for frustum
+  * culling etc.
+*/
+template<typename VT>
+class BoundingBoxImpl
+{
+    public:
+        typedef VT vec_type;
+        typedef typename VT::value_type value_type;
+
+		// Number of components in the BoundingBox
+		static const int num_components = 2;
+
+		union{
+			struct {
+				/** Minimum extent. (Smallest X, Y, and Z values of all coordinates.) */
+		        vec_type min;
+			    /** Maximum extent. (Greatest X, Y, and Z values of all coordinates.) */
+				vec_type max;
+			};
+			vec_type data[2];
+		};
+
+        /** Creates an uninitialized bounding box. */
+        inline BoundingBoxImpl() :
+            min(FLT_MAX,
+                 FLT_MAX,
+                 FLT_MAX),
+            max(-FLT_MAX,
+                 -FLT_MAX,
+                 -FLT_MAX)
+        {}
+
+        /** Creates a bounding box initialized to the given extents. */
+        inline BoundingBoxImpl(value_type xmin, value_type ymin, value_type zmin,
+                           value_type xmax, value_type ymax, value_type zmax) :
+                           min(xmin,ymin,zmin),
+                           max(xmax,ymax,zmax) {}
+
+        /** Creates a bounding box initialized to the given extents. */
+        inline BoundingBoxImpl(const vec_type& min,const vec_type& max) :
+                    min(min),
+                    max(max) {}
+
+        /** Creates a bounding box by radius and its diameter. */
+        inline BoundingBoxImpl(const vec_type& center, value_type size)
+		{
+			size = std::fabs(size / 2);
+			vec_type sz(size, size, size);
+			min = center-sz;
+			max = center+sz;
+		}
+
+		vec_type* ptr(){return data;};
+		const vec_type* ptr()const{return data;};
+	
+        /** Clear the bounding box. Erases existing minimum and maximum extents. */
+        inline void init()
+        {
+            min.set(FLT_MAX,
+                     FLT_MAX,
+                     FLT_MAX);
+            max.set(-FLT_MAX,
+                     -FLT_MAX,
+                     -FLT_MAX);
+        }
+
+        /** Returns true if the bounding box extents are valid, false otherwise. */
+        inline bool valid() const
+        {
+            return max.x()>=min.x() &&  max.y()>=min.y() &&  max.z()>=min.z();
+        }
+
+        /** Sets the bounding box extents. */
+        inline void set (value_type xmin, value_type ymin, value_type zmin,
+                         value_type xmax, value_type ymax, value_type zmax)
+        {
+            min.set(xmin,ymin,zmin);
+            max.set(xmax,ymax,zmax);
+        }
+
+        /** Sets the bounding box extents. */
+        inline void set (value_type minVal, value_type maxVal)
+        {
+            min.set(minVal,minVal,minVal);
+            max.set(maxVal,maxVal,maxVal);
+        }
+
+        /** Sets the bounding box extents. */
+        inline void set(const vec_type& min,const vec_type& max)
+        {
+            this->min = min;
+            this->max = max;
+        }
+
+        inline value_type& xMin() { return min.x(); }
+        inline value_type xMin() const { return min.x(); }
+
+        inline value_type& yMin() { return min.y(); }
+        inline value_type yMin() const { return min.y(); }
+
+        inline value_type& zMin() { return min.z(); }
+        inline value_type zMin() const { return min.z(); }
+
+        inline value_type& xMax() { return max.x(); }
+        inline value_type xMax() const { return max.x(); }
+
+        inline value_type& yMax() { return max.y(); }
+        inline value_type yMax() const { return max.y(); }
+
+        inline value_type& zMax() { return max.z(); }
+        inline value_type zMax() const { return max.z(); }
+
+        /** Calculates and returns the bounding box center. */
+        inline const vec_type center() const
+        {
+            return (min+max)*0.5;
+        }
+
+		/** Calculates and returns the bounding box diameter. */
+        inline const value_type diameter() const
+        {
+            return (max-min).length();
+        }
+
+		/** Calculates and returns the bounding box diameter. */
+        inline const value_type diameter2() const
+        {
+            return (max-min).length2();
+        }
+
+        /** Calculates and returns radius of circumscribed sphere
+         *  with center in center of bounding box. */
+        inline value_type radius() const
+        {
+#ifdef OSG_USE_FLOAT_BOUNDINGBOX
+            return sqrtf(radius2());
+#else
+            return sqrt(radius2());
+#endif
+        }
+
+        /** Calculates and returns the squared radius of circumscribed sphere
+         *  with center in center of bounding box.
+         * Note, radius2() is faster to calculate than radius(). */
+        inline value_type radius2() const
+        {
+            return 0.25*((max-min).length2());
+        }
+
+        /** Returns a specific corner of the bounding box.
+          * pos specifies the corner as a number between 0 and 7.
+          * Each bit selects an axis, X, Y, or Z from least- to
+          * most-significant. Unset bits select the minimum value
+          * for that axis, and set bits select the maximum. */
+        inline const vec_type corner(unsigned int pos) const
+        {
+            return vec_type(pos&1?max.x():min.x(),pos&2?max.y():min.y(),pos&4?max.z():min.z());
+        }
+
+        inline vec_type xyz() const	{ return vec_type(min.x, min.y, min.z); }
+		inline vec_type xyZ() const	{ return vec_type(min.x, min.y, max.z); }
+		inline vec_type xYz() const	{ return vec_type(min.x, max.y, min.z); }
+		inline vec_type xYZ() const	{ return vec_type(min.x, max.y, max.z); }
+		inline vec_type Xyz() const	{ return vec_type(max.x, min.y, min.z); }
+		inline vec_type XyZ() const	{ return vec_type(max.x, min.y, max.z); }
+		inline vec_type XYz() const	{ return vec_type(max.x, max.y, min.z); }
+		inline vec_type XYZ() const	{ return vec_type(max.x, max.y, max.z); }
+
+		inline const vec_type size() const
+        {
+            return (max - min);
+        }
+
+		inline const value_type dx() const
+        {
+            return (max.x - min.x);
+        }
+
+		inline const value_type dy() const
+        {
+            return (max.y - min.y);
+        }
+
+		inline const value_type dz() const
+        {
+            return (max.z - min.z);
+        }
+
+		template<class T> BoundingBoxImpl transform(const T &m)const {
+			BoundingBoxImpl res;
+			for (int i = 0; i < 8; i++){
+				res.expandBy(corner(i) * m);
+			}
+			return res;
+		}
+
+		template<class T> BoundingBoxImpl& moveTo(const T &v){
+			max.x += v.x;
+			max.y += v.y;
+			max.z += v.z;
+			min.x += v.x;
+			min.y += v.y;
+			min.z += v.z;
+			return *this;
+		}
+
+        /** Expands the bounding box to include the given coordinate.
+          * If the box is uninitialized, set its min and max extents to v. */
+        template <typename V> void expandBy(const V& v)
+        {
+            if(v.x<min.x()) min.x() = (value_type)v.x;
+            if(v.x>max.x()) max.x() = (value_type)v.x;
+
+            if(v.y<min.y()) min.y() = (value_type)v.y;
+            if(v.y>max.y()) max.y() = (value_type)v.y;
+
+            if(v.z<min.z()) min.z() = (value_type)v.z;
+            if(v.z>max.z()) max.z() = (value_type)v.z;
+        }
+
+        /** Expands the bounding box to include the given coordinate.
+          * If the box is uninitialized, set its min and max extents to
+          * Vec3(x,y,z). */
+        inline void expandBy(value_type x,value_type y,value_type z)
+        {
+            if(x<min.x()) min.x() = x;
+            if(x>max.x()) max.x() = x;
+
+            if(y<min.y()) min.y() = y;
+            if(y>max.y()) max.y() = y;
+
+            if(z<min.z()) min.z() = z;
+            if(z>max.z()) max.z() = z;
+        }
+
+        /** Expands this bounding box to include the given bounding box.
+          * If this box is uninitialized, set it equal to bb. */
+        void expandBy(const BoundingBoxImpl& bb)
+        {
+            if (!bb.valid()) return;
+
+            if(bb.min.x()<min.x()) min.x() = bb.min.x();
+            if(bb.max.x()>max.x()) max.x() = bb.max.x();
+
+            if(bb.min.y()<min.y()) min.y() = bb.min.y();
+            if(bb.max.y()>max.y()) max.y() = bb.max.y();
+
+            if(bb.min.z()<min.z()) min.z() = bb.min.z();
+            if(bb.max.z()>max.z()) max.z() = bb.max.z();
+        }
+
+        /** Expands this bounding box to include the given sphere.
+          * If this box is uninitialized, set it to include sh. */
+        void expandBy(const BoundingSphereImpl<VT>& sh)
+        {
+            if (!sh.valid()) return;
+
+            if(sh._center.x()-sh._radius<min.x()) min.x() = sh._center.x()-sh._radius;
+            if(sh._center.x()+sh._radius>max.x()) max.x() = sh._center.x()+sh._radius;
+
+            if(sh._center.y()-sh._radius<min.y()) min.y() = sh._center.y()-sh._radius;
+            if(sh._center.y()+sh._radius>max.y()) max.y() = sh._center.y()+sh._radius;
+
+            if(sh._center.z()-sh._radius<min.z()) min.z() = sh._center.z()-sh._radius;
+            if(sh._center.z()+sh._radius>max.z()) max.z() = sh._center.z()+sh._radius;
+        }
+
+
+        /** Returns the intersection of this bounding box and the specified bounding box. */
+        BoundingBoxImpl intersect(const BoundingBoxImpl& bb) const
+        {    return BoundingBoxImpl(osg::maximum(xMin(),bb.xMin()),osg::maximum(yMin(),bb.yMin()),osg::maximum(zMin(),bb.zMin()),
+                                     osg::minimum(xMax(),bb.xMax()),osg::minimum(yMax(),bb.yMax()),osg::minimum(zMax(),bb.zMax()));
+
+        }
+
+        /** Return true if this bounding box intersects the specified bounding box. */
+        bool intersects(const BoundingBoxImpl& bb) const
+        {    return osg::maximum(xMin(),bb.xMin()) <= osg::minimum(xMax(),bb.xMax()) &&
+                    osg::maximum(yMin(),bb.yMin()) <= osg::minimum(yMax(),bb.yMax()) &&
+                    osg::maximum(zMin(),bb.zMin()) <= osg::minimum(zMax(),bb.zMax());
+
+        }
+
+        IntersectionType intersectsBox(const BoundingBoxImpl& bb) const
+        {
+        	auto res = osg::maximum(xMin(),bb.xMin()) <= osg::minimum(xMax(),bb.xMax()) &&
+                    osg::maximum(yMin(),bb.yMin()) <= osg::minimum(yMax(),bb.yMax()) &&
+                    osg::maximum(zMin(),bb.zMin()) <= osg::minimum(zMax(),bb.zMax());
+			if(!res){
+				return itOutside;
+			}
+			return contains(bb) ? itContains : bb.contains(*this) ? itInside : itIntersects;
+        }
+
+        IntersectionType intersectsSphere(const vec_type& center, value_type radius) const
+        {
+        	auto check = [&](value_type p, value_type bmin, value_type bmax) -> value_type{
+				value_type out = 0;
+
+				if ( p < bmin ){
+					value_type v = (bmin - p);
+					out += v * v;
+				}
+
+				if ( p > bmax ){
+					value_type v = (p - bmax);
+					out += v * v;
+				}
+
+				return out;
+			};
+
+			auto check_range = [&](value_type p, value_type r, value_type bmin, value_type bmax) -> int{
+				auto a = p - r;
+				auto b = p + r;
+
+				bool in = ((a >= bmin) && (a <= bmax) && (b >= bmin) && (b <= bmax));
+				bool out = ((bmin >= a) && (bmin <= b) && (bmax >= a) && (bmax <= b));
+
+				return (in ? 1 : 0) + (out ? 10 : 0);
+			};
+
+			value_type sq = check( center.x, min.x, max.x );
+			sq += check( center.y, min.y, max.y );
+			sq += check( center.z, min.z, max.z );
+
+			if(sq > (radius * radius)){
+				return itOutside;
+			}
+
+
+			auto b =	check_range(center.x, radius, min.x, max.x) +
+						check_range(center.y, radius, min.y, max.y) +
+						check_range(center.z, radius, min.z, max.z);
+
+			if(b == 3){
+				return itContains;
+			}
+
+			if(b == 30){
+				return itInside;
+			}
+
+			return itIntersects;
+        }
+
+		/** Returns true if this bounding box contains the specified coordinate. */
+        inline bool contains(const vec_type& v) const
+        {
+            return valid() &&
+                   (v.x()>=min.x() && v.x()<=max.x()) &&
+                   (v.y()>=min.y() && v.y()<=max.y()) &&
+                   (v.z()>=min.z() && v.z()<=max.z());
+        }
+
+		/** Returns true if this bouding box contains the specified bounding box. */
+		inline bool contains(const BoundingBoxImpl& bb) const
+		{
+			return contains(bb.min) && contains(bb.max);
+		}
+
+		inline bool containsXZ(const vec_type& p) const
+		{
+			return valid() &&
+				(p.x>=min.x && p.x<=max.x) &&
+				(p.z>=min.z && p.z<=max.z);
+		}
+
+		bool intersectsLine(const vec_type& a, const vec_type& b, value_type& tMin, value_type& tMax)const
+		{
+			bool valid = true;
+			vec_type delta(b - a);
+			tMin = std::numeric_limits<value_type>::lowest(), tMax = std::numeric_limits<value_type>::max();
+			static const value_type eps = (value_type)1.0e-6;
+
+			// Для проверки пересечения с боксом решаем систему неравенств и проверяем совместна ли она
+			// xMin <= a * (1 - t) + b * t <= xMax
+			// yMin <= a * (1 - t) + b * t <= yMax
+			// zMin <= a * (1 - t) + b * t <= zMax
+
+			// x
+			if(delta.x() > eps)
+			{
+				tMax = std::min(tMax, (xMax() - a.x()) / delta.x());
+				tMin = std::max(tMin, (xMin() - a.x()) / delta.x());
+			}
+			else if (delta.x() < -eps)
+			{
+				tMax = std::min(tMax, (xMin() - a.x()) / delta.x());
+				tMin = std::max(tMin, (xMax() - a.x()) / delta.x());
+			}
+			else
+			{
+				valid &= xMin() <= a.x() && a.x() <= xMax();
+			}
+
+			// y
+			if (delta.y() > eps)
+			{
+				tMax = std::min(tMax, (yMax() - a.y()) / delta.y());
+				tMin = std::max(tMin, (yMin() - a.y()) / delta.y());
+			}
+			else if (delta.y() < -eps)
+			{
+				tMax = std::min(tMax, (yMin() - a.y()) / delta.y());
+				tMin = std::max(tMin, (yMax() - a.y()) / delta.y());
+			}
+			else
+			{
+				valid &= yMin() <= a.y() && a.y() <= yMax();
+			}
+
+			// z
+			if (delta.z() > eps)
+			{
+				tMax = std::min(tMax, (zMax() - a.z()) / delta.z());
+				tMin = std::max(tMin, (zMin() - a.z()) / delta.z());
+			}
+			else if (delta.z() < -eps)
+			{
+				tMax = std::min(tMax, (zMin() - a.z()) / delta.z());
+				tMin = std::max(tMin, (zMax() - a.z()) / delta.z());
+			}
+			else
+			{
+				valid &= zMin() <= a.z() && a.z() <= zMax();
+			}
+
+			if (valid && tMin <= tMax)
+				return true;
+
+			tMin = tMax = (value_type)0.0;
+			return false;
+		}
+
+		inline bool intersectsSegment(const vec_type& a, const vec_type& b, value_type& tMin, value_type& tMax) const
+		{
+			if((a.x < min.x) && (b.x < min.x)) return false;
+			if((a.x > max.x) && (b.x > max.x)) return false;
+			if((a.y < min.y) && (b.y < min.y)) return false;
+			if((a.y > max.y) && (b.y > max.y)) return false;
+			if((a.z < min.z) && (b.z < min.z)) return false;
+			if((a.z > max.z) && (b.z > max.z)) return false;
+
+			return intersectsLine(a, b, tMin, tMax);
+		}
+
+		inline bool intersectsSegment(const vec_type& a, const vec_type& b, value_type& t) const
+		{
+			if((a.x < min.x) && (b.x < min.x)) return false;
+			if((a.x > max.x) && (b.x > max.x)) return false;
+			if((a.y < min.y) && (b.y < min.y)) return false;
+			if((a.y > max.y) && (b.y > max.y)) return false;
+			if((a.z < min.z) && (b.z < min.z)) return false;
+			if((a.z > max.z) && (b.z > max.z)) return false;
+
+			value_type tMax;
+			return intersectsLine(a, b, t, tMax);
+		}
+
+		inline bool intersectsSegment(const vec_type& a, const vec_type& b) const
+		{
+			if((a.x < min.x) && (b.x < min.x)) return false;
+			if((a.x > max.x) && (b.x > max.x)) return false;
+			if((a.y < min.y) && (b.y < min.y)) return false;
+			if((a.y > max.y) && (b.y > max.y)) return false;
+			if((a.z < min.z) && (b.z < min.z)) return false;
+			if((a.z > max.z) && (b.z > max.z)) return false;
+
+			if(contains(a) || contains(b))
+			{
+				return true;
+			}
+
+			value_type tMin, tMax;
+			return intersectsLine(a, b, tMin, tMax);
+		}
+
+		template<typename T> vec_type getClosestPoint(const T &v)const
+		{
+			vec_type closest(
+				clampTo((value_type)v.x, (value_type)min.x, (value_type)max.x),
+				clampTo((value_type)v.y, (value_type)min.y, (value_type)max.y),
+				clampTo((value_type)v.z, (value_type)min.z, (value_type)max.z));
+			return closest;
+		}
+
+		template<typename T> value_type distanceTo(const T &v)const
+		{
+			vec_type closest(
+				clampTo((value_type)v.x, (value_type)min.x, (value_type)max.x),
+				clampTo((value_type)v.y, (value_type)min.y, (value_type)max.y),
+				clampTo((value_type)v.z, (value_type)min.z, (value_type)max.z));
+
+			// As type T may be not osg vector.
+			closest.x -= v.x;
+			closest.y -= v.y;
+			closest.z -= v.z;
+			return closest.length();
+		}
+
+		template<typename T> value_type distanceToSq(const T &v)const
+		{
+			vec_type closest(
+				clampTo((value_type)v.x, (value_type)min.x, (value_type)max.x),
+				clampTo((value_type)v.y, (value_type)min.y, (value_type)max.y),
+				clampTo((value_type)v.z, (value_type)min.z, (value_type)max.z));
+
+			// As type T may be not osg vector.
+			closest.x -= v.x;
+			closest.y -= v.y;
+			closest.z -= v.z;
+			return closest.length2();
+		}
+
+		friend bool operator== (const BoundingBoxImpl& lhs, const BoundingBoxImpl& rhs)
+		{
+			return lhs.min == rhs.min && lhs.max == rhs.max;
+		}
+		
+};
+
+typedef BoundingBoxImpl<Vec3f> BoundingBoxf;
+typedef BoundingBoxImpl<Vec3d> BoundingBoxd;
+
+#ifdef OSG_USE_FLOAT_BOUNDINGBOX
+typedef BoundingBoxf BoundingBox;
+#else
+typedef BoundingBoxd BoundingBox;
+#endif
+
+}
