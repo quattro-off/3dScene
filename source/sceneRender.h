@@ -3,9 +3,9 @@
 // Окно SDL3 с контекстом OpenGL 3.3 Core, Dear ImGui и орбитальной камерой.
 // ЛКМ — вращение; СКМ — панорамирование; колесо — масштаб.
 //
-// Кадр: PollEvents → BeginFrame → виджеты панели → RenderScene → Present.
-// Пока мышь над окном ImGui (io.WantCaptureMouse), камера не управляется.
-// RunSceneDemo собирает кадры в цикл приложения.
+// Кадр: PollEvents → BeginFrame → виджеты панели → update(deltaTime) → камера →
+// RenderScene → Present. Пока мышь над окном ImGui (io.WantCaptureMouse), камера
+// не управляется. RunSceneDemo собирает кадры в цикл приложения.
 //
 // Зависимости: SDL3, glad, Dear ImGui (бэкенды SDL3 и OpenGL3), glScene.h.
 // SDL_opengl.h не подключается: системные заголовки OpenGL конфликтовали бы
@@ -434,27 +434,46 @@ namespace scene
     };
 } // namespace scene
 
+// Пустая панель ImGui — для RunSceneDemo без интерфейса.
+struct NoPanel
+{
+    void Draw() const {}
+};
+
 // Цикл приложения: окно, камера и кадры. drawCallback(renderer) рисует
-// 3D-сцену после сетки, guiCallback.Draw() — панель и её действия.
-// Возвращает false, если окно или контекст создать не удалось.
-template <typename DrawCallback, typename GuiCallback>
-inline bool RunSceneDemo(DrawCallback&& drawCallback, GuiCallback&& guiCallback)
+// 3D-сцену после сетки, guiCallback.Draw() — панель и её действия,
+// updateCallback(deltaTime) — стадия обновления: шаг кадра в секундах по
+// монотонному таймеру SDL, вызывается после панели и до камеры (физика и другие
+// подсистемы сцены). Пока окно свёрнуто, кадры не считаются и обновление не
+// вызывается. Возвращает false, если окно или контекст создать не удалось.
+template <typename DrawCallback, typename GuiCallback, typename UpdateCallback>
+inline bool RunSceneDemo(DrawCallback&& drawCallback, GuiCallback&& guiCallback,
+                         UpdateCallback&& updateCallback)
 {
     scene::SceneApp app;
     if (!app.Init())
         return false;
 
     scene::OrbitCamera camera;
+    Uint64 previousFrameTicks = SDL_GetTicksNS();
     while (app.PollEvents())
     {
         if (app.IsMinimized())
         {
             SDL_Delay(10);
+            // Время свёртки в шаг кадра после разворота не входит.
+            previousFrameTicks = SDL_GetTicksNS();
             continue;
         }
 
+        // Шаг кадра — по монотонному таймеру SDL, в секундах.
+        const Uint64 frameTicks = SDL_GetTicksNS();
+        const double deltaTime = static_cast<double>(frameTicks - previousFrameTicks) * 1.0e-9;
+        previousFrameTicks = frameTicks;
+
         app.BeginFrame();
         guiCallback.Draw();
+        updateCallback(deltaTime);
 
         // Пока мышь над окном ImGui, камера не управляется.
         camera.Update(!ImGui::GetIO().WantCaptureMouse);
@@ -467,15 +486,26 @@ inline bool RunSceneDemo(DrawCallback&& drawCallback, GuiCallback&& guiCallback)
     return true;
 }
 
-// Цикл приложения без панели: drawCallback(renderer) рисует 3D-сцену после
-// сетки. Возвращает false, если окно или контекст создать не удалось.
+// Цикл приложения без стадии обновления: drawCallback(renderer) рисует 3D-сцену
+// после сетки, guiCallback.Draw() — панель и её действия.
+// Возвращает false, если окно или контекст создать не удалось.
+template <typename DrawCallback, typename GuiCallback>
+inline bool RunSceneDemo(DrawCallback&& drawCallback, GuiCallback&& guiCallback)
+{
+    struct NoUpdate
+    {
+        void operator()(double) const {}
+    };
+
+    return RunSceneDemo(std::forward<DrawCallback>(drawCallback),
+                        std::forward<GuiCallback>(guiCallback), NoUpdate{});
+}
+
+// Цикл приложения без панели и без стадии обновления: drawCallback(renderer)
+// рисует 3D-сцену после сетки. Возвращает false, если окно или контекст создать
+// не удалось.
 template <typename DrawCallback>
 inline bool RunSceneDemo(DrawCallback&& drawCallback)
 {
-    struct NoPanel
-    {
-        void Draw() const {}
-    };
-
     return RunSceneDemo(std::forward<DrawCallback>(drawCallback), NoPanel{});
 }

@@ -22,24 +22,34 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
   сцены; в цикл приложения можно добавить свою панель.
 - **Тесты.** Google Test: соглашения osgMath, дополнения к математике,
   загрузчик скелета.
+- **Плагин Ragdoll (каркас).** Хост сцены (`scene::Scene`) и стадия
+  `update(deltaTime)` в цикле приложения; интерфейсы плагина и физический движок
+  Jolt Physics подключены через CMake. Физика в каркасе ещё не реализована:
+  менеджер пуст, поведение приложения прежнее.
 
 ## Структура проекта
 
 ```
 3dScene/
 ├── source/
-│   ├── scene3d.cpp         — main(): загрузка скелета и цикл сцены
+│   ├── scene3d.cpp         — main(): хост сцены и цикл сцены
+│   ├── scene/
+│   │   ├── Scene.h/.cpp     — scene::Scene: хост сцены — скелеты, плагин
+│   │   │                       Ragdoll, стадия update(deltaTime)
 │   ├── glScene.h           — glscene::Renderer: примитивы OpenGL 3.3 Core —
 │   │                         сетка, линии, сферы, цилиндры, подписи
 │   ├── drawSkeleton.h      — отрисовка скелета, локальных осей и подписей
 │   │                         костей через Renderer
 │   ├── sceneRender.h       — окно SDL3, контекст OpenGL, Dear ImGui,
-│   │                         орбитальная камера, главный цикл
+│   │                         орбитальная камера, главный цикл со стадией
+│   │                         update(deltaTime)
 │   ├── skeleton.h/.cpp     — Skeleton: загрузка скелета, цепочки костей
 │   ├── bone.h              — Bone
 │   ├── chainPosition.h     — skel::ChainFk: прямая кинематика цепочки с кэшем
 │   ├── mathCompat.h        — дополнения к osgMath
 │   └── tinyxml2.*          — XML-парсер (сторонний код)
+├── plugins/ragdoll/        — плагин Ragdoll (каркас): открытые заголовки
+│   │                         (include/ragdoll), физическое ядро (src), тесты
 ├── tests/                  — Google Test (цель scene3d_tests)
 ├── osgMath/                — математика Vec3d, Quatd, Matrixd (сторонний форк)
 ├── ed/                     — контейнеры ed::string, ed::vector, ed::list, …
@@ -56,16 +66,24 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 (`chainPosition.h`) и дополнения к математике (`mathCompat.h`) — только
 заголовки, входят в ту же include-директорию.
 
+Плагин Ragdoll (`plugins/ragdoll`) — две статические библиотеки: `ragdoll_core`
+(интеграция с Jolt Physics и преобразования поз; не зависит от SDL3, OpenGL и
+ImGui) и `ragdoll_plugin` (точка входа и жизненный цикл). Приложение подключает
+плагин и реализует хост сцены `scene::Scene`. Спецификация и техническое
+задание плагина — в `docs/` (`Ragdoll_Plugin_v1.2.md`, `Ragdoll_TZ_v0.3.md`).
+
 ## Требования
 
 - **Visual Studio 2026** (компилятор MSVC x64, генератор `Visual Studio 18 2026`)
 - **CMake ≥ 3.20** (подойдёт входящий в состав VS)
 - Стандарт языка — C++23
 - Для приложения — видеодрайвер с **OpenGL 3.3 Core**
+- Для сборки с плагином Ragdoll — процессор с **AVX2**: Jolt Physics по
+  умолчанию компилируется с наборами инструкций AVX2
 
-SDL3, Dear ImGui, glad и шрифт интерфейса уже в репозитории; Google Test
-скачивается CMake'ом при первой конфигурации тестов (нужна сеть один раз,
-дальше используется кэш в `build/_deps`).
+SDL3, Dear ImGui, glad и шрифт интерфейса уже в репозитории; Google Test и
+Jolt Physics скачиваются CMake'ом при первой конфигурации (нужна сеть один
+раз, дальше используется кэш в `build/_deps`).
 
 ## Сборка
 
@@ -77,7 +95,9 @@ ctest --preset debug              # тесты (release — для релизн�
 
 В VSCode: открыть папку проекта, сборка — **F7**, отладка — **F5**.
 
-Результат: `build/scene3d.exe` (приложение) и `build/scene3d_tests.exe` (тесты).
+Результат: `build/scene3d.exe` (приложение), `build/scene3d_tests.exe` и
+`build/ragdoll_tests.exe` (тесты). Первая сборка с плагином дольше остальных:
+Jolt Physics компилируется отдельной целью `Jolt`.
 Рядом с приложением лежат `SDL3.dll` и шрифт интерфейса `Roboto-Medium.ttf` —
 оба копируются туда после сборки. Исполняемые файлы кладутся прямо в
 `build/`, поэтому относительный путь `../skeleton.xml` работает при запуске
@@ -86,12 +106,14 @@ ctest --preset debug              # тесты (release — для релизн�
 | Опция | По умолчанию | Описание |
 |---|---|---|
 | `SCENE3D_BUILD_TESTS` | `ON` | строить цель `scene3d_tests` и регистрировать её в CTest |
+| `SCENE3D_BUILD_RAGDOLL` | `ON` | строить плагин Ragdoll (`ragdoll_core`, `ragdoll_plugin`, а при включённых тестах — `ragdoll_tests`) и подключать его к приложению; при `OFF` проект собирается как раньше, без Jolt Physics |
 
 ### Сторонние библиотеки приложения
 
-Лежат в репозитории; SDL3 — готовая динамическая библиотека, остальное
-собирается из исходников отдельными целями CMake (`imgui`, `glad`) без `/W4`:
-предупреждения стороннего кода не смешиваются с предупреждениями проекта.
+Лежат в репозитории, кроме Jolt Physics (он скачивается); SDL3 — готовая
+динамическая библиотека, остальное собирается из исходников отдельными целями
+CMake (`imgui`, `glad`, `Jolt`) без `/W4`: предупреждения стороннего кода не
+смешиваются с предупреждениями проекта.
 
 | Что | Где | Назначение | Лицензия |
 |---|---|---|---|
@@ -99,6 +121,7 @@ ctest --preset debug              # тесты (release — для релизн�
 | [Dear ImGui](https://github.com/ocornut/imgui) 1.93.1, ветка docking | `imgui/` | интерфейс: FPS, подсказка управления, подписи сцены. Ядро и бэкенды SDL3 (`imgui_impl_sdl3`), OpenGL3 (`imgui_impl_opengl3`). Без демо и докинга | MIT (`imgui/LICENSE.txt`) |
 | [Roboto Medium](https://fonts.google.com/specimen/Roboto) | `imgui/misc/fonts/` | шрифт интерфейса: латиница и кириллица (встроенный шрифт ImGui кириллицы не содержит) | Apache 2.0 (`LICENSE-Roboto.txt` там же) |
 | glad 2.0.8 | `glad/` | загрузчик функций OpenGL 3.3 Core для собственной отрисовки сцены | WTFPL/CC0 и Apache 2.0 (`glad/LICENSE.txt`) |
+| [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7.0 | `build/_deps` (скачивается) | физический движок плагина Ragdoll: статическая библиотека `Jolt` в режиме двойной точности, с динамическим CRT и только с CPU-вычислениями. Компилируется со своими флагами (AVX2), которые не переходят в цели проекта | MIT |
 
 `glad/` — сгенерированный код. Получен генератором
 [glad2](https://github.com/Dav1dde/glad) 2.0.8 командой (из корня
@@ -166,11 +189,23 @@ bool RunSceneDemo(DrawCallback&& drawCallback);
 // после BeginFrame(), — там размещаются виджеты ImGui и их действия.
 template <typename DrawCallback, typename GuiCallback>
 bool RunSceneDemo(DrawCallback&& drawCallback, GuiCallback&& guiCallback);
+
+// Со стадией обновления: updateCallback(deltaTime) получает шаг кадра в
+// секундах по монотонному таймеру SDL — после панели и до камеры; сюда
+// передаётся физика. Без панели вместо guiCallback передаётся NoPanel{}.
+template <typename DrawCallback, typename GuiCallback, typename UpdateCallback>
+bool RunSceneDemo(DrawCallback&& drawCallback, GuiCallback&& guiCallback,
+                  UpdateCallback&& updateCallback);
 ```
 
-Кадр: опрос событий → начало кадра ImGui → `guiCallback.Draw()` → камера →
-отрисовка сцены (`drawCallback`) → подписи, FPS и вывод ImGui → смена
-буферов. Пока мышь над окном ImGui, камера не управляется.
+Кадр: опрос событий → начало кадра ImGui → `guiCallback.Draw()` →
+`updateCallback(deltaTime)` → камера → отрисовка сцены (`drawCallback`) →
+подписи, FPS и вывод ImGui → смена буферов. Пока мышь над окном ImGui, камера
+не управляется. Свернутое окно кадры не рисует и стадию обновления не
+вызывает: время свертки в следующий шаг кадра не входит.
+
+Стадия обновления нужна подсистемам с фиксированным шагом — в приложении это
+хост сцены `scene::Scene`, который передаёт шаг кадра плагину Ragdoll.
 
 Отдельные части доступны и без `RunSceneDemo`:
 
@@ -410,6 +445,20 @@ build/scene3d_tests.exe --gtest_filter=Loader.*  # один набор
 Общие помощники — `tests/testUtils.h`: повороты вокруг осей, сравнение
 ориентаций, загрузка скелета, мировая ориентация кости, снимок позы,
 позиция сустава по прямой кинематике.
+
+Тесты плагина Ragdoll — отдельная цель `ragdoll_tests` (тот же Google Test и
+тот же аргумент с путём к скелету; собирается при включённых
+`SCENE3D_BUILD_TESTS` и `SCENE3D_BUILD_RAGDOLL`):
+
+```bash
+build/ragdoll_tests.exe ../skeleton.xml                  # из build/
+```
+
+7 тестов в 4 наборах (`RagdollPlugin`, `RagdollManager`, `RagdollProfile`,
+`SkeletonAdapter`) проверяют каркас: создание плагина, подключение к пустой
+сцене, однократную инициализацию до `shutdown()`, отказ пустого менеджера и
+создание адаптера для загруженного скелета. Исходники — в
+`plugins/ragdoll/tests/`.
 
 ## Известные ограничения
 
