@@ -1,0 +1,495 @@
+# Техническая спецификация
+# Animation Plugin v1.0
+
+**Проект:** 3dScene
+**Подсистема:** Animation — источник позы скелета
+**Язык:** C++23
+**Статус:** Релиз. Стадии 0–4 (§ 8) реализованы; покрыты юнит-тестами
+`animation_tests` (загрузчик, плеер, источник) и GUI-тестами `gui_tests`
+(хост сцены и панели редактора). Код: `plugins/animation/` (ядро),
+`plugins/animation/tests/`, `source/animationPanel.*`, `source/editorPanel.*`
+(приложение)
+**Документ-пара:** Спецификация GUI «Ragdoll GUI» v1.0 (§ 11 «Вкладка Animation»),
+спецификация «Ragdoll Plugin» v1.2 (§ 10, § 16)
+
+Настоящий документ фиксирует архитектуру, модель данных и контракты классов и
+функций подсистемы анимации: загрузка структуры скелета и анимаций, выбор
+клипа, проигрывание и передача позы в скелет. Реализация дополняла
+документ по стадиям; перечень стадий — в § 8 (стадии 0–4 выполнены,
+критерии приёмки § 6 покрыты тестами).
+
+GUI-интерфейс подсистемы (вкладка «Animation» док-панели) определён в
+спецификации GUI v1.0 § 11; настоящий документ отвечает за то, из каких
+классов и функций вкладка и физическая часть сцены собираются.
+
+---
+
+# 1. Назначение и область применения
+
+## 1.1. Цель
+
+Подсистема Animation является **источником позы** скелета в терминах
+спецификации Ragdoll v1.2 § 16: она
+
+- загружает структуру скелета и файлы анимаций;
+- хранит и выбирает клипы анимаций;
+- проигрывает клип: вычисляет позы костей и записывает их в `skel::Skeleton`;
+- отдаёт отсчёты позы адаптеру (`SkeletonAdapter::samplePose`), откуда
+  подсистема Ragdoll берёт скорости при активации (§ 16.2);
+- показывает GUI линейную скорость корневого тела (§ 11.6 GUI).
+
+## 1.2. Границы
+
+- Подсистема не выполняет физических вычислений: Jolt Physics не подключается.
+- Подсистема не владеет скелетом и адаптером: время жизни — как у
+  `SkeletonAdapter` (инвалидируется `Skeleton::load()`, § 5 контракта).
+- Панель GUI — код приложения (`source/animationPanel.*`, GUI § 11.7);
+  ядро (`animation_core`) не зависит от ImGui, OpenGL и SDL3.
+
+## 1.3. Место в системе
+
+```
+skeleton.xml ──> skel::Skeleton ──> SkeletonAdapter ──> RagdollManager
+                     ^                    ^
+                     |                    | samplePose(time)
+              запись поз         AnimationSource ── AnimationPlayer ── AnimationClip
+                     ^                    ^                ^
+                     |                    |                | loadAnimationClip()
+              AnimationPanel (GUI § 11) ──┘         animation/*.xml
+```
+
+---
+
+# 2. Сборка и каталоги
+
+| Цель | Содержимое | Зависимости |
+|---|---|---|
+| `animation_core` | `plugins/animation/src/`: загрузчик, плеер, источник | `scene3d_core` (osgMath, skeleton.h) |
+| `scene3d` (приложение) | `source/animationPanel.h/.cpp`: вкладка «Animation» | `animation_core`, `imgui` |
+| `animation_tests` | `plugins/animation/tests/`: загрузчик, плеер, источник | `animation_core`, GTest |
+| `gui_tests` | `tests/gui/`: хост сцены и панели редактора (headless ImGui) | исходники приложения, `animation_core`, `ragdoll_plugin`, `imgui`, GTest |
+
+- Опция сборки `SCENE3D_BUILD_ANIMATION` (по умолчанию `ON`); при `OFF`
+  вкладка «Animation» рисуется заглушкой (GUI § 11), ядро не собирается.
+- Открытые заголовки — `plugins/animation/include/animation/`:
+  `animationTypes.h`, `animationLoader.h`, `animationPlayer.h`,
+  `animationSource.h`. Только osgMath и стандартная библиотека.
+- Каталоги данных по умолчанию: `animations/` (клипы), рядом с `skeleton.xml`
+  и `plugins/ragdoll/profiles/`.
+
+«Плагин» в названии — в том же смысле, что у Ragdoll: отдельная цель сборки,
+включаемая опцией, с собственными открытыми заголовками. Интерфейса вида
+`IRagdollPlugin` здесь нет: подсистеме не нужны колбэки сцены, хост подключает
+`AnimationSource` сам (см. § 5.3).
+
+---
+
+# 3. Модель данных
+
+## 3.1. Кадры и треки
+
+- **Ключевой кадр** — пара (время, значение): для кости — локальная ориентация
+  (кватернион относительно родителя, покой = bind-ориентация), для корня —
+  мировое смещение (`translation`).
+- **Трек кости** — набор кадриров одной кости, отсортированный по времени.
+- **Трек корня** — единственный; смещения в мировых координатах.
+- Интерполяция между кадрами: slerp для ориентаций, линейная для смещений;
+  вне диапазона кадров значение крайнего кадра.
+
+## 3.2. Клип
+
+`AnimationClip` — файл анимации: имя (имя файла), номинальный fps, длительность
+(максимум времён кадров) и треки. Клип независим от профиля Ragdoll: трек
+привязывается к кости скелета по `id` (`Skeleton::bone_names`).
+
+## 3.3. Формат файла (XML)
+
+```xml
+<animation version="1" fps="30">
+    <root>
+        <key time="0.00" tx="0.00" ty="0.00" tz="0.00"/>
+        <key time="1.20" tx="0.80" ty="0.00" tz="0.00"/>
+    </root>
+    <bone id="typeV_Spine">
+        <key time="0.00" qx="0.000" qy="0.000" qz="0.000" qw="1.000"/>
+        <key time="0.60" qx="0.000" qy="0.000" qz="0.130" qw="0.991"/>
+    </bone>
+    <!-- … одна секция <bone> на трек … -->
+</animation>
+```
+
+Загрузчик отбрасывает клип при ошибке: неизвестный `id` кости, несортированные
+или дублирующиеся времена, пустой клип, версия != 1; текст причины — в `error`.
+
+---
+
+# 4. Классы и функции (контракты)
+
+Объявления ниже — контракты, реализованные в `plugins/animation/src/`
+(стадия 1, § 8); панель GUI (§ 4.5) — в `source/animationPanel.*`.
+Единицы: метры, секунды; углы в кватернионах.
+
+## 4.1. `animationTypes.h`
+
+```cpp
+#pragma once
+
+// Модель данных анимации: кадры, треки, клипы (§ 3).
+// Только osgMath и стандартная библиотека.
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include <osg/Quatd>
+#include <osg/Vec3d>
+
+namespace anim
+{
+    // Ключевой кадр: время и значение (ориентация или смещение).
+    struct Keyframe
+    {
+        double time = 0.0;        // с, от начала клипа
+        osg::Quatd rotation{};    // трек кости: локальная ориентация
+        osg::Vec3d translation{}; // трек корня: мировое смещение
+    };
+
+    // Трек кости: кадры локальных ориентаций одной кости.
+    struct BoneTrack
+    {
+        std::string boneId;            // id кости в Skeleton::bone_names
+        std::vector<Keyframe> keys;    // отсортированы по времени
+    };
+
+    // Клип — одна секция <root> и набор <bone> файла (§ 3.3).
+    struct AnimationClip
+    {
+        static constexpr size_t npos = static_cast<size_t>(-1);
+
+        std::string name;              // имя файла без расширения
+        int fps = 0;                   // номинальная частота кадров
+        double duration = 0.0;         // с; максимум времён кадров
+        std::vector<BoneTrack> tracks;
+        std::vector<Keyframe> root;    // трек корня; пусто — корень неподвижен
+    };
+} // namespace anim
+```
+
+## 4.2. `animationLoader.h`
+
+```cpp
+#pragma once
+
+// Загрузка клипов из XML и сканирование каталога клипов (§ 3.3).
+// Скелет нужен для проверки id костей; валидация дерева и времён — здесь.
+
+#include <string>
+#include <vector>
+
+#include "animationTypes.h"
+
+namespace skel { class Skeleton; }
+
+namespace anim
+{
+    // Загружает клип из path. false — клип некорректен, текст в error;
+    // clip не меняется. Проверки: версия, id костей против skeleton,
+    // сортировка и уникальность времён, непустой клип.
+    bool loadAnimationClip(const std::string& path, const skel::Skeleton& skeleton,
+                           AnimationClip& clip, std::string& error);
+
+    // Списки файлов *.xml в каталоге dir, отсортированные по имени.
+    // false — каталог не открылся, текст в error; files не меняется.
+    bool scanAnimationDirectory(const std::string& dir,
+                                std::vector<std::string>& files,
+                                std::string& error);
+} // namespace anim
+```
+
+## 4.3. `animationPlayer.h`
+
+```cpp
+#pragma once
+
+// Проигрывание клипа: время, скорость, зацикливание и вычисление поз (§ 11.5
+// GUI). Плеер не пишет в скелет — это делает AnimationSource (§ 4.4).
+
+#include <cstddef>
+#include <vector>
+
+#include <osg/Quatd>
+#include <osg/Vec3d>
+
+#include "animationTypes.h"
+
+namespace skel { class Skeleton; }
+
+namespace anim
+{
+    // Мировая поза кости на момент времени: положение сустава, мировая
+    // ориентация и локальная ориентация относительно родителя.
+    struct BonePose
+    {
+        osg::Vec3d position;          // мировой
+        osg::Quatd worldOrientation;  // мировая
+        osg::Quatd localOrientation;  // относительно родителя
+    };
+
+    class AnimationPlayer
+    {
+    public:
+        // skeleton должен жить дольше плеера (инвалидируется Skeleton::load(),
+        // как SkeletonAdapter).
+        explicit AnimationPlayer(const skel::Skeleton& skeleton);
+
+        // nullptr — снять клип: время 0, playing false.
+        void setClip(const AnimationClip* clip);
+        const AnimationClip* clip() const { return clip_; }
+
+        void play();                          // playing = true
+        void pause();                         // playing = false
+        void stop();                          // pause + time = 0
+        void seek(double time);               // зажим в [0, duration]
+        void setSpeed(double speed);          // > 0; по умолчанию 1.0
+        void setLoop(bool loop);              // по умолчанию false
+
+        // Сдвигает время на speed * deltaTime: при loop — по кругу, иначе
+        // зажим на duration (playing сохраняется; GUI показывает конец).
+        void tick(double deltaTime);
+
+        double time() const { return time_; }
+        double duration() const { return clip_ != nullptr ? clip_->duration : 0.0; }
+        bool playing() const { return playing_; }
+
+        // Мировые позы костей на момент time в порядке Skeleton::bones:
+        // FK по дереву скелета (length и локальные ориентации); кости без
+        // трека используют bind-ориентацию; корень — база, захваченная при
+        // построении плеера (rootBase_), плюс смещение трека корня. База
+        // захвачена, а не читается с skeleton: AnimationSource перезаписывает
+        // world_root_position, и живое чтение дало бы накопление смещения.
+        // out очищается и дополняется boneCount() записями.
+        void evaluate(double time, std::vector<BonePose>& out) const;
+
+        // Индекс корневой кости в Skeleton::bones (для записи позиции корня).
+        size_t rootBoneIndex() const;
+
+    private:
+        const skel::Skeleton& skeleton_;
+        const AnimationClip* clip_ = nullptr;
+        double time_ = 0.0;
+        double speed_ = 1.0;
+        bool playing_ = false;
+        bool loop_ = false;
+    };
+} // namespace anim
+```
+
+## 4.4. `animationSource.h`
+
+```cpp
+#pragma once
+
+// Источник позы сцены (§ 1.1): владеет плеером, записывает позы в Skeleton
+// и отдаёт отсчёты адаптеру для readMotion() (спецификация Ragdoll § 10.2).
+//
+// Время жизни: skeleton и adapter живут дольше источника и инвалидируются
+// Skeleton::load(); хост пересоздаёт источник при перезагрузке скелета
+// (GUI § 11.3).
+
+#include <vector>
+
+#include "animationPlayer.h"
+
+namespace ragdoll { class SkeletonAdapter; }
+namespace skel { class Skeleton; }
+
+namespace anim
+{
+    class AnimationSource
+    {
+    public:
+        AnimationSource(skel::Skeleton& skeleton, ragdoll::SkeletonAdapter& adapter);
+
+        AnimationSource(const AnimationSource&) = delete;
+        AnimationSource& operator=(const AnimationSource&) = delete;
+
+        AnimationPlayer& player() { return player_; }
+        const AnimationPlayer& player() const { return player_; }
+
+        // Кадр приложения (фаза панели GUI, до физического шага — GUI § 11.7):
+        // tick плеера, запись поз и samplePose. false — плеер не играет и
+        // принудительного применения нет: скелет не трогает.
+        bool update(double deltaTime);
+
+        // Принудительное применение позы на момент time (scrub, стоп):
+        // seek, запись поз и samplePose.
+        void applyAt(double time);
+
+        // Bind-поза скелета: локальные ориентации и позиция корня,
+        // захваченные при создании источника; плеер останавливается
+        // (кнопка «Bind pose», GUI § 11.3).
+        void resetToBind();
+
+        const std::vector<osg::Quatd>& bindOrientations() const { return bindOrientations_; }
+        const osg::Vec3d& bindRootPosition() const { return bindRoot_; }
+
+    private:
+        // Запись поз в скелет: Bone::set_orientation по всем костям и
+        // world_root_position корня; затем adapter_.samplePose(clock_).
+        void writePoses(const std::vector<BonePose>& poses);
+
+        skel::Skeleton& skeleton_;
+        ragdoll::SkeletonAdapter& adapter_;
+        AnimationPlayer player_;
+
+        std::vector<osg::Quatd> bindOrientations_;  // по порядку Skeleton::bones
+        osg::Vec3d bindRoot_{};
+        size_t rootIndex_ = 0;
+        double clock_ = 0.0;                        // монотонное время источника, с
+    };
+} // namespace anim
+```
+
+## 4.5. Панель GUI (приложение, GUI § 11.7)
+
+```cpp
+// source/animationPanel.h — вкладка приложения (реализована, стадия 3).
+
+namespace app
+{
+    class AnimationPanel
+    {
+    public:
+        explicit AnimationPanel(scene::Scene& host);
+
+        // Возможная привязка панели Ragdoll (профиль для кнопки «Запустить
+        // Ragdoll» и снимок отладки для скорости в режиме Ragdoll, GUI § 11.6);
+        // ставится при собранном плагине.
+        void attachRagdollPanel(RagdollPanel& panel);
+
+        // Фаза кадра: проверка поколения скелета (GUI § 11.3.3), тик плеера
+        // до физического шага (GUI § 11.7) и обновление скорости (GUI § 11.6).
+        void prepare(scene::Scene& host);
+
+        // Виджеты вкладки (GUI § 11.2–11.6).
+        void drawSections(scene::Scene& host);
+
+    private:
+        void drawSkeletonSection(scene::Scene& host);   // § 11.3
+        void drawClipsSection(scene::Scene& host);      // § 11.4
+        void drawPlaybackSection(scene::Scene& host);   // § 11.5, кнопка «Запустить Ragdoll»
+        void drawPoseSection(scene::Scene& host);       // § 11.6: индикатор и вектор скорости
+
+        // Список загруженных клипов и выбранный индекс — UI-состояние (UiState).
+        // Кнопка «Запустить Ragdoll»: player.pause(); manager.create +
+        // activate(handle, nullptr) — скорости из adapter.readMotion().
+        // Строка скорости при анимации: adapter.readMotion() (если профиль
+        // привязан), иначе конечная разность позиции корневого кости.
+    };
+}
+```
+
+Панель получает скелет, адаптер и плагин через хост (`scene::Scene`): ссылку
+на хост он передаёт при создании и хранит дольше панели (время жизни — как у
+`AnimationSource`, § 4.4); панель Ragdoll привязывается через
+`attachRagdollPanel` при собранном плагине. Док-панель с вкладками —
+`source/editorPanel.h/.cpp` (GUI § 3, § 13).
+
+---
+
+# 5. Взаимодействие с подсистемой Ragdoll
+
+## 5.1. Анимация → Ragdoll
+
+Кнопка «Запустить Ragdoll» (GUI § 11.5): `player.pause()` →
+`manager.create(profile, adapter)` → `manager.activate(handle, nullptr)`.
+Тела создаются по текущей позе скелета, скорости — из двух последних отсчётов
+`readMotion()` (спецификация Ragdoll § 10.2, § 16.2). Отсчёты существуют,
+если плеер играл или применял позу хотя бы дважды с разными временами;
+иначе скорости нулевые (контракт `readMotion`).
+
+## 5.2. Ragdoll → анимация
+
+Кнопка «Переход в анимацию» (GUI § 7.2 Ragdoll-вкладки): позы активных тел
+записываются в скелет (`writePose()`), экземпляры удаляются. После этого
+`AnimationSource` снова пишет позы из клипа: в версии 1.0 время плеера не
+выравнивается по позе физики (допустимый скачок позы); выравнивание —
+вне объёма (§ 7).
+
+## 5.3. Перезагрузка скелета
+
+`Skeleton::load()` инвалидирует адаптеры и экземпляры Ragdoll (спецификация
+Ragdoll § 5.4). Замену выполняет хост — `Scene::loadSkeleton(path, error)`
+(интерфейс и порядок операций — GUI v1.0 § 11.3.2): загрузка в отдельный
+объект `Skeleton` (при ошибке старый скелет, адаптер и источник сохраняются,
+текст причины — в `error`), затем `destroyAllFor()` для старого адаптера,
+подмена скелета и пересоздание адаптера и `AnimationSource`
+(bind-позы захватываются заново), инкремент `skeletonGeneration()`.
+Панель сбрасывает список клипов, выбор и проигрывание по изменению поколения
+(GUI § 11.3.3); ядро и панель не хранят ссылок на скелет дольше источника.
+
+Путь скелета на старте приложения — аргумент командной строки или значение
+по умолчанию `../skeleton.xml` (GUI § 11.3.1); захардкоженный путь в
+`source/scene3d.cpp` этим правилом заменяется.
+
+## 5.4. Взаимоисключение управления
+
+Пока есть экземпляр в состоянии `Active`, `AnimationSource::update()` не
+вызывается (кнопки проигрывания выключены — GUI § 11.5): поза принадлежит
+Ragdoll (спецификация Ragdoll § 16.4). Решение принимает панель, не ядро:
+`update()` всегда пишет позу, если плеер играет.
+
+---
+
+# 6. Критерии приёмки
+
+1. Заголовки `animationTypes.h`, `animationLoader.h`, `animationPlayer.h`,
+   `animationSource.h` компилируются самостоятельно (только osgMath и
+   стандартная библиотека) и при `SCENE3D_BUILD_ANIMATION=OFF` не подключаются.
+2. `loadAnimationClip`: валидный файл (§ 3.3) загружается; неизвестный `id`,
+   несортированные времена, пустой клип и чужая версия отклоняются с текстом
+   ошибки; клип при ошибке не меняется.
+3. `AnimationPlayer::evaluate` без треков возвращает позы bind-позы
+   (мировые ориентации совпадают с bind-ориентациями скелета); при slerp
+   между двумя кадрами середина интервала даёт поворот ровно посередине.
+4. `AnimationPlayer`: `tick` при loop переносит время по кругу, без loop —
+   зажимает на duration; `seek` зажимает в диапазон; `stop` обнуляет время.
+5. `AnimationSource::update` при играющем плеере меняет позы скелета и
+   вызывает `samplePose` с монотонно неубывающим временем; при неиграющем —
+   не трогает скелет.
+6. Юнит-тесты `animation_tests` (CTest) покрывают пункты 2–5 — реализованы:
+   `plugins/animation/tests/`.
+7. GUI-тесты `gui_tests` (CTest) покрывают поведение хоста (§ 5.3) и вкладки
+   (GUI v1.0 § 11.3.1, § 11.3.3, § 11.5–11.7) — реализованы: `tests/gui/`.
+
+---
+
+# 7. Вне объёма версии 1.0
+
+- Блендинг и аддитивные анимации, маски костей.
+- IK, ретаргетинг на другой скелет, редактор ключевых кадров.
+- Выравнивание времени плеера по позе Ragdoll после передачи управления
+  (§ 5.2), сжатие клипов, загрузка по сети.
+- Автоматическая запись позы в клип (захват с скелета).
+
+---
+
+# 8. Стадии реализации
+
+| Стадия | Содержание | Критерии |
+|---|---|---|
+| 0 | Каркас заголовков и целей CMake (`animation_core`, опция сборки) | § 6.1 | выполнено |
+| 1 | Загрузчик и плеер | § 6.2–6.4, тесты | выполнено (`animation_tests`) |
+| 2 | `AnimationSource` и интеграция с хостом | § 6.5 | выполнено |
+| 3 | Панель GUI (вкладка «Animation», GUI § 11) | GUI § 11.8 | выполнено |
+| 4 | Кнопка «Запустить Ragdoll» и вектор скорости | GUI § 11.8, §§ 5.1, 5.4 | выполнено (скорость в режиме Ragdoll — конечная разность снимка; `linearVelocities` — требование v1.3) |
+
+---
+
+# 9. Перечень изменений
+
+| Версия | Изменения |
+|---|---|
+| 0.1 | Каркас: модель данных, формат файла, объявления классов и функций, связи с Ragdoll и GUI (GUI v1.0 § 11) |
+| 0.1, после реализации | Стадии 0–4 выполнены: `animation_core` собран, `Scene::loadSkeleton/skeletonGeneration/animationSource`, вкладка Animation и док `EditorPanel`; уточнены база корня плеера (захват при построении), `resetToBind()`, порядок `loadSkeleton` (сначала загрузка, потом инвалидация) и PRIVATE include ragdoll-заголовков в `animation_core` |
+| 1.0 | Релиз: стадии 0–4 реализованы — `animation_core` (загрузчик, плеер, источник), интеграция с хостом (`Scene::loadSkeleton/skeletonGeneration/animationSource`), вкладка Animation и док `EditorPanel`; юнит-тесты `animation_tests` (§ 6.2–6.5) и GUI-тесты `gui_tests`; объявления § 4 приведены в соответствие с кодом; исправлены: `scanAnimationDirectory` не изменяет `files` при ошибке (§ 4.2), сборка мировой ориентации в `AnimationPlayer::evaluate` — локальная затем родительская (запись osgMath, как в `ChainFk`); переименование из v0.1 |
