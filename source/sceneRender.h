@@ -111,7 +111,7 @@ namespace scene
         // кадры собираются как обычно (сбор снимков).
         struct Config
         {
-            const char* title = "3D scene - skeleton";
+            const char* title = "3D scene";
             int width = 1280;
             int height = 800;
             bool hidden = false;

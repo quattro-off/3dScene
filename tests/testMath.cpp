@@ -281,9 +281,8 @@ TEST(FromToRotation, IndependentOfVectorLengths)
     EXPECT_TRUE(test::sameRotation(longVectors, q));
 }
 
-// Блок поворота с отражением (такие матрицы бывают у листьев скелета):
-// результат – единичный кватернион; для диагонального отражения –
-// тождественный поворот.
+// Блок поворота с отражением: результат – единичный кватернион;
+// для диагонального отражения – тождественный поворот.
 TEST(QuatFromMatrix, ReflectionGivesNearestRotation)
 {
     const Quatd reflection = osg::quatFromMatrix(Matrixd(1, 0, 0, 0,
@@ -321,7 +320,7 @@ TEST(QuatFromMatrix, OsgLayout)
 }
 
 // Запись матрицы важна: та же матрица, транспонированная к записи osgMath
-// (так хранится матрица узла в файле скелета), даёт обратный поворот.
+// (столбцово-векторная запись, как в файлах моделей), даёт обратный поворот.
 TEST(QuatFromMatrix, TransposedMatrixGivesInverseRotation)
 {
     const Quatd q = test::rot('x', 0.7) * test::rot('z', -0.4);

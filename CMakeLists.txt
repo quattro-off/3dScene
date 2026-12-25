@@ -6,17 +6,24 @@ project(scene3d LANGUAGES C CXX)
 # --- Опции ---------------------------------------------------------------------
 option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
 # Персонаж и камера: подключить модуль character (сабмодуль, цели character_core и character_tests)
-# и цикл игрока в приложении. OFF - проект собирается как раньше, с орбитальной камерой.
+# и цикл игрока в приложении. OFF - пустая сцена (сетка) с орбитальной камерой.
 option(SCENE3D_BUILD_CHARACTER "Add the character module (player and camera rig) to the scene" ON)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
-# the relative path "../skeleton.xml" works when started from VSCode or by
-# double-clicking the exe.
+# they can be started from VSCode or by double-clicking the exe.
 foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${_cfg} "${CMAKE_BINARY_DIR}")
 endforeach()
 
 add_subdirectory(osgMath)
+
+# Заголовки osgMath рассчитаны на /W3: безымянные объединения (C4201) и
+# скрытие членов класса (C4458) в них штатны. Предупреждения подавляются
+# только в единицах трансляции, подключающих <osg/...>, код проекта
+# остаётся под полным /W4.
+if(MSVC)
+    set(OSGMATH_WARNING_FLAGS /wd4201 /wd4458)
+endif()
 
 # --- Персонаж и камера ---------------------------------------------------------
 # Сабмодуль character (github.com/quattro-off/character): персонаж с ружьём, решатель камеры и фасад
@@ -27,38 +34,9 @@ if(SCENE3D_BUILD_CHARACTER)
     add_subdirectory(character)
 endif()
 
-# --- Ядро: скелет, его прямая кинематика и математика (без GUI) ------------------
-add_library(scene3d_core STATIC
-    source/skeleton.cpp
-    source/tinyxml2.cpp
-)
-
-target_compile_features(scene3d_core PUBLIC cxx_std_23)
-
-# Математика — osgMath (Vec3d, Quatd, Matrixd): заголовки <osg/...>.
-target_link_libraries(scene3d_core PUBLIC osgMath)
-
-target_include_directories(scene3d_core PUBLIC
-    "${CMAKE_CURRENT_SOURCE_DIR}"              # контейнеры ed/ (ed/string.h, ed/vector.h, ...)
-    "${CMAKE_CURRENT_SOURCE_DIR}/source"       # bone.h, skeleton.h, chainPosition.h, tinyxml2.h
-)
-
-# Заголовки osgMath рассчитаны на /W3: безымянные объединения (C4201) и
-# скрытие членов класса (C4458) в них штатны. Предупреждения подавляются
-# только в единицах трансляции, подключающих <osg/...>, код проекта
-# остаётся под полным /W4.
-if(MSVC)
-    set(OSGMATH_WARNING_FLAGS /wd4201 /wd4458)
-endif()
-
-if(MSVC)
-    # Флаги, соответствующие прежнему tasks.json (/EHsc добавляется CMake автоматически)
-    target_compile_options(scene3d_core PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
-endif()
-
 # --- Сторонние библиотеки приложения -------------------------------------------
 # Лежат в репозитории. SDL3 - окно, ввод и контекст OpenGL; Dear ImGui - панель;
-# glad - функции OpenGL 3.3 Core для собственной отрисовки скелета.
+# glad - функции OpenGL 3.3 Core для собственной отрисовки сцены и персонажа.
 # Каждая собирается отдельной целью без /W4: предупреждения стороннего кода
 # не смешиваются с предупреждениями собственного.
 
@@ -97,27 +75,26 @@ if(MSVC)
 endif()
 
 # --- Приложение ----------------------------------------------------------------
+# Рендерер и цикл игрока - заголовки source/ (glScene.h, sceneRender.h, drawCharacter.h,
+# playerCamera.h, playerInput.h), их включает scene3d.cpp.
 add_executable(scene3d
     source/scene3d.cpp
 )
 
-if(SCENE3D_BUILD_CHARACTER)
-    # Макрос включает в scene3d.cpp цикл игрока (ввод SDL3 -> PlayerInput, камера игрока ->
-    # матрица вида); без него в приложении остаётся орбитальная камера.
-    target_link_libraries(scene3d PRIVATE character_core)
-    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_CHARACTER=1)
-endif()
-
+# Математика — osgMath (Vec3d, Matrixd): заголовки <osg/...>.
 target_link_libraries(scene3d PRIVATE
-    scene3d_core
+    osgMath
     imgui
     glad
     SDL3::SDL3
 )
 
-target_include_directories(scene3d PRIVATE
-                     "${CMAKE_CURRENT_SOURCE_DIR}"
-)
+if(SCENE3D_BUILD_CHARACTER)
+    # Макрос включает в scene3d.cpp цикл игрока (ввод SDL3 -> PlayerInput, камера игрока ->
+    # матрица вида, отрисовка персонажа); без него в приложении остаётся орбитальная камера.
+    target_link_libraries(scene3d PRIVATE character_core)
+    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_CHARACTER=1)
+endif()
 
 if(MSVC)
     target_compile_options(scene3d PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
@@ -149,17 +126,32 @@ if(SCENE3D_BUILD_TESTS)
     )
     FetchContent_MakeAvailable(googletest)
 
+    # Тесты математики osgMath (дополнения <osg/mathCompat.h>), геометрии рендерера и ввода
+    # игрока: без окна, контекста OpenGL и SDL - состояние устройств задаётся напрямую,
+    # проверяется только то, что не вызывает функции GL.
     add_executable(scene3d_tests
         tests/testMain.cpp
         tests/testMath.cpp
-        tests/testLoader.cpp
+        tests/testGlScene.cpp
     )
 
-    target_link_libraries(scene3d_tests PRIVATE scene3d_core GTest::gtest)
+    target_link_libraries(scene3d_tests PRIVATE osgMath glad GTest::gtest)
+
+    target_include_directories(scene3d_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/source"       # glScene.h
+    )
+
+    target_compile_features(scene3d_tests PRIVATE cxx_std_23)
+
+    if(SCENE3D_BUILD_CHARACTER)
+        # Ввод игрока (source/playerInput.h): SDL3 нужны только заголовки (клавиши и кнопки мыши).
+        target_sources(scene3d_tests PRIVATE tests/testPlayerInput.cpp)
+        target_link_libraries(scene3d_tests PRIVATE character_core imgui SDL3::Headers)
+    endif()
 
     if(MSVC)
         target_compile_options(scene3d_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
     endif()
 
-    add_test(NAME scene3d_tests COMMAND scene3d_tests "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml")
+    add_test(NAME scene3d_tests COMMAND scene3d_tests)
 endif()

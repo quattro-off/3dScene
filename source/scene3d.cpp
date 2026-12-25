@@ -1,22 +1,16 @@
-#include "skeleton.h"
-#include "drawSkeleton.h"
 #include "sceneRender.h"
 
 #include <iostream>
 
 #if defined(SCENE3D_BUILD_CHARACTER)
-// Цикл игрока: камера модуля character вместо орбитальной камеры (CMake: SCENE3D_BUILD_CHARACTER).
+// Цикл игрока: персонаж и камера модуля character (CMake: SCENE3D_BUILD_CHARACTER).
 #include "Collision.h"
+#include "drawCharacter.h"
 #include "playerCamera.h"
 #include "playerInput.h"
 
 namespace
 {
-    // Вертикальный угол обзора игрока - в градусах (character::PlayerOutput::fovy), рендереру - в радианах.
-    constexpr double   kDegToRad = 1.7453292519943295769236907684889e-2;
-
-    // Ружьё за спиной или у плеча переключается, но в этой сцене модель персонажа не рисуется:
-    // бэкенд отрисовки боксов остался в smoothCamera. Смена видна только в камере прицела.
     const char* const  kHint = "WASD: walk | hold RMB: look | wheel: orbit zoom | 1 first person, 2 third person, "
                                "3 orbit, 4 free camera (WASD/QE) | Shift: aim | R: rifle | T: teleport";
 
@@ -26,18 +20,20 @@ namespace
         return character::terrain_contact(_from, _to, 0.0, _radius);
     }
 
-    // Кадр: ввод игрока, шаг игрока (персонаж и камера), отрисовка скелета с его камеры.
-    bool        run_player(skel::Skeleton& _skeleton)
+    // Кадр: ввод игрока, шаг игрока (персонаж и камера), отрисовка персонажа с его камеры.
+    bool        run_player()
     {
         scene::SceneApp app;
         scene::SceneApp::Config config;
-        config.title = "3D scene - skeleton and player";
+        config.title = "3D scene - character";
         if (!app.Init(config))
             return false;
 
         app.SetHint(kHint);
 
-        // Игрок: персонаж без модели, камера модуля character. Пол - y = 0; по горизонтали персонаж не ограничен.
+        // Игрок: персонаж с ружьём и камера модуля character. Персонаж встаёт в начало координат
+        // лицом вдоль +X, камера - в третьем виде за спиной. Пол - y = 0; по горизонтали персонаж
+        // не ограничен.
         character::PlayerConfig player_config;
         std::expected<character::Player, character::ConfigError> created = character::Player::create(player_config);
         if (!created)
@@ -49,13 +45,6 @@ namespace
 
         character::Player& player = *created;
         player.character().floor_half_size = 1000.0;
-
-        // Игрок встаёт в четырёх метрах перед скелетом: третий вид показывает скелет из-за спины персонажа.
-        {
-            character::PlayerInput start;
-            start.teleport_to = osg::Vec3d(-4.0, 0.0, 0.0);
-            player.update(start);
-        }
 
         app::PlayerInputReader reader;
         Uint64 previousFrameTicks = SDL_GetTicksNS();
@@ -80,10 +69,18 @@ namespace
             input.cast = cast_floor;
             const character::PlayerOutput output = player.update(input);
 
-            app.RenderScene(app::view_from_pose(output.pose), static_cast<float>(output.fovy * kDegToRad),
-                            [&_skeleton](glscene::Renderer& renderer)
+            app.RenderScene(app::view_from_pose(output.pose), static_cast<float>(output.fovy * app::kDegToRad),
+                            [&player, &output](glscene::Renderer& renderer)
                             {
-                                DrawSkeleton(renderer, _skeleton);
+                                // В первом виде камера в голове: тело скрыто.
+                                if (!output.hide_body)
+                                    app::draw_character(renderer, player.character());
+
+                                // Оружие от первого лица - отдельным проходом, пока тело скрыто и ружьё
+                                // у плеча; за спиной его не видно.
+                                if (output.hide_body && player.character().rifle == character::RifleMode::at_shoulder)
+                                    app::draw_weapon(renderer, player.weapon(), output.weapon_fov
+                                                     , output.pose, player.character().head());
                             });
             app.Present();
         }
@@ -96,24 +93,11 @@ namespace
 
 int main()
 {
-    skel::Skeleton sk;
-    const ed::string skeletonFile = "../skeleton.xml";
-    if (!sk.load(skeletonFile))
-    {
-        std::cerr << "Failed to load skeleton: " << skeletonFile
-                  << " (start the program from the build directory)\n";
-        return 1;
-    }
-
     // false - окно или контекст OpenGL 3.3 создать не удалось.
 #if defined(SCENE3D_BUILD_CHARACTER)
-    return run_player(sk) ? 0 : 1;
+    return run_player() ? 0 : 1;
 #else
-    return RunSceneDemo(
-        [&](glscene::Renderer& renderer)
-        {
-            DrawSkeleton(renderer, sk);
-        }
-    ) ? 0 : 1;
+    // Без модуля character - пустая сцена (сетка) с орбитальной камерой.
+    return RunSceneDemo([](glscene::Renderer&) {}) ? 0 : 1;
 #endif
 }
