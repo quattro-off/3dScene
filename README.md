@@ -121,7 +121,7 @@ CMake (`imgui`, `glad`, `Jolt`) без `/W4`: предупреждения ст�
 | [Dear ImGui](https://github.com/ocornut/imgui) 1.93.1, ветка docking | `imgui/` | интерфейс: FPS, подсказка управления, подписи сцены. Ядро и бэкенды SDL3 (`imgui_impl_sdl3`), OpenGL3 (`imgui_impl_opengl3`). Без демо и докинга | MIT (`imgui/LICENSE.txt`) |
 | [Roboto Medium](https://fonts.google.com/specimen/Roboto) | `imgui/misc/fonts/` | шрифт интерфейса: латиница и кириллица (встроенный шрифт ImGui кириллицы не содержит) | Apache 2.0 (`LICENSE-Roboto.txt` там же) |
 | glad 2.0.8 | `glad/` | загрузчик функций OpenGL 3.3 Core для собственной отрисовки сцены | WTFPL/CC0 и Apache 2.0 (`glad/LICENSE.txt`) |
-| [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7.0 | `build/_deps` (скачивается) | физический движок плагина Ragdoll: статическая библиотека `Jolt` в режиме двойной точности, с динамическим CRT и только с CPU-вычислениями. Компилируется со своими флагами (AVX2), которые не переходят в цели проекта | MIT |
+| [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7.0 | `build/_deps` (скачивается) | физический движок плагина Ragdoll: статическая библиотека `Jolt` в режиме двойной точности, с динамическим CRT и только с CPU-вычислениями. Компилируется со своими флагами (AVX2); они приходят только в цели, подключённые к Jolt напрямую (`ragdoll_core`, `ragdoll_tests`, `gui_tests`), и не переходят в остальные цели проекта | MIT |
 
 `glad/` — сгенерированный код. Получен генератором
 [glad2](https://github.com/Dav1dde/glad) 2.0.8 командой (из корня
