@@ -40,7 +40,7 @@ target_link_libraries(scene3d_core PUBLIC osgMath)
 
 target_include_directories(scene3d_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"              # контейнеры ed/ (ed/string.h, ed/vector.h, ...)
-    "${CMAKE_CURRENT_SOURCE_DIR}/source"       # bone.h, skeleton.h, chainPosition.h, mathCompat.h, tinyxml2.h
+    "${CMAKE_CURRENT_SOURCE_DIR}/source"       # bone.h, skeleton.h, chainPosition.h, tinyxml2.h
 )
 
 # Заголовки osgMath рассчитаны на /W3: безымянные объединения (C4201) и

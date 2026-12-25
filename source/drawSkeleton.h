@@ -12,7 +12,7 @@
 #include <ed/string.h>
 
 #include "skeleton.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 
 namespace skeldraw

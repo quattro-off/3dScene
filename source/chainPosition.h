@@ -3,7 +3,7 @@
 #include <ed/vector.h>
 #include <osg/Quatd>
 #include "bone.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 namespace skel
 {

@@ -42,7 +42,6 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 │   ├── skeleton.h/.cpp     — Skeleton: загрузка скелета, цепочки костей
 │   ├── bone.h              — Bone
 │   ├── chainPosition.h     — skel::ChainFk: прямая кинематика цепочки с кэшем
-│   ├── mathCompat.h        — дополнения к osgMath
 │   ├── playerInput.h       — клавиатура и мышь SDL3 → character::PlayerInput
 │   ├── playerCamera.h      — поза камеры игрока → матрица вида glscene::Mat4
 │   └── tinyxml2.*          — XML-парсер (сторонний код)
@@ -50,7 +49,8 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 ├── character/              — сабмодуль: персонаж, оружие и камера игрока
 │                            (github.com/quattro-off/character; цели
 │                            character_core, character_tests)
-├── osgMath/                — математика Vec3d, Quatd, Matrixd (сторонний форк)
+├── osgMath/                — математика Vec3d, Quatd, Matrixd (сторонний форк);
+│                            osg/mathCompat.h — дополнения к нему (свой код)
 ├── ed/                     — контейнеры ed::string, ed::vector, ed::list, …
 ├── SDL3/                   — SDL3 3.4.22: заголовки, библиотека импорта, SDL3.dll
 ├── imgui/                  — Dear ImGui 1.93.1: ядро, бэкенды SDL3 и OpenGL3, шрифт
@@ -62,8 +62,9 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 
 Загрузчик скелета и XML-парсер собраны в статическую библиотеку `scene3d_core`
 и не зависят от GUI — её используют и приложение, и тесты. Прямая кинематика
-(`chainPosition.h`) и дополнения к математике (`mathCompat.h`) — только
-заголовки, входят в ту же include-директорию.
+(`chainPosition.h`) — только заголовок и входит в ту же include-директорию; дополнения
+к математике (`osg/mathCompat.h`) приходят вместе с `osgMath` и общие для проектов
+(тот же файл в smoothCamera и нужен модулю `character`).
 
 ## Требования
 
@@ -389,7 +390,7 @@ const bool ok = RunSceneDemo(
     });
 ```
 
-### Дополнения к математике (`mathCompat.h`)
+### Дополнения к математике (`osgMath/osg/mathCompat.h`)
 
 Функции в `namespace osg` поверх типов osgMath:
 

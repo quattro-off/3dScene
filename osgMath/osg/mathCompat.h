@@ -6,7 +6,8 @@
 //   normalize - makes a quaternion unit (the Quat class of this fork
 //     has no normalize() of its own);
 //   fromToRotation - the minimal rotation from one direction to another
-//     with a controllable axis for opposite directions;
+//     with a controllable axis for opposite directions (needed by the
+//     solver's steering step: a hinge axis must be the hinge's axis);
 //   quatFromMatrix - a quaternion from a matrix in the notation of
 //     osgMath, as the skeleton loader keeps the node matrix and as
 //     makeRotate writes it (the rows of the rotation block are the bone
@@ -15,10 +16,12 @@
 //     Matrixd::getRotate() does not survive scale or reflection;
 //   quatFromEuler / eulerFromQuat - Euler angles to a quaternion and
 //     back (yaw around Z, pitch around the new Y, roll around the new
-//     X; when the yaw and roll axes coincide, the whole rotation is
-//     assigned to yaw);
+//     X - the same angles as in JointLimits; when the yaw and roll axes
+//     coincide, the whole rotation is assigned to yaw);
 //   positionFromMatrix / positionToMatrix / matrixFromQuat - the
 //     translation of a matrix and a rotation matrix from a quaternion;
+//   matrixFromEuler / eulerFromMatrix / eulerDegFromMatrixPrev - the project pose (X - forward,
+//     Y - up, Z - right) from a position and Euler angles in degrees (yaw, pitch, roll) and back;
 //   isFinite / isValid - numeric checks that account for more than NaN,
 //     also rejecting infinity (Vec3d::valid() only catches NaN);
 //   operator<< - Vec3d output to a stream (in osgMath formatting goes
@@ -37,12 +40,6 @@
 
 namespace osg
 {
-
-// The same functions are in camera/mathCompat.h of the character module. Identical definitions
-// of the same inline function may not meet in one translation unit, so the shared functions are
-// written once per translation unit: whichever of the two headers comes first defines them.
-#ifndef CHARACTER_MATHCOMPAT_CORE
-#define CHARACTER_MATHCOMPAT_CORE
 
 /* All vector components are finite (NaN and infinity are rejected). */
 inline bool isFinite(const Vec3d& v)
@@ -183,7 +180,7 @@ inline void matrixFromQuat(Matrixd& mat, Quatd orientation)
     osg::positionToMatrix(mat, l_);
 }
 
-/* Rotation quaternion from a matrix in the notation of osgMath: a 4 x 4
+/* Rotation quaternion from a matrix in the notation of osgMath: a 4x4
  * matrix with the translation in the last row, as the skeleton loader
  * keeps the node matrix (it transposes the matrix of the file) and as
  * makeRotate writes it - the rows of the rotation block are the bone
@@ -259,8 +256,9 @@ inline Quatd quatFromMatrix(const Matrixd& mat)
 
 /* Quaternion from Euler angles (radians): yaw - rotation around Z, then
  * pitch - around the new Y axis, then roll - around the new X axis (along
- * the bone, i.e. twisting).
- * Positive yaw takes the bone end toward +Y, positive pitch toward -Z. */
+ * the bone, i.e. twisting - the same angles as in JointLimits).
+ * Positive yaw takes the bone end toward +Y, positive pitch toward -Z,
+ * so the signs match the JointLimits ranges. */
 inline Quatd quatFromEuler(double yaw, double pitch, double roll)
 {
     const double cy = std::cos(yaw * 0.5),   sy = std::sin(yaw * 0.5);
@@ -321,6 +319,94 @@ inline std::ostream& operator<<(std::ostream& os, const Vec3d& v)
     return os << "(" << v.x << ", " << v.y << ", " << v.z << ")";
 }
 
-#endif   // CHARACTER_MATHCOMPAT_CORE
+/* The pose from a position (m) and Euler angles (degrees): yaw, then pitch, then roll. The first
+ * row of the matrix is the "forward" axis: (cos(pitch)*cos(yaw), sin(pitch), cos(pitch)*sin(yaw));
+ * positive yaw turns right, pitch lifts the nose up, roll banks right. Computed
+ * through quatFromEuler() (a different axis frame: X - forward, Y - right, Z - up): it is
+ * given (yaw, -pitch, -roll), then rows and columns are swapped Y <-> Z. */
+inline Matrixd matrixFromEuler(double x, double y, double z, double yaw, double pitch, double roll)
+{
+    constexpr double rad_in_deg = std::numbers::pi / 180.0;
+
+    const Quatd rotation = quatFromEuler(yaw * rad_in_deg, -pitch * rad_in_deg, -roll * rad_in_deg);
+    const Matrixd turned(rotation);
+
+    constexpr int column_of_axis[3] = {0, 2, 1};
+
+    Matrixd pos;
+    for (int column = 0; column < 3; ++column)
+    {
+        pos(0, column) = turned(0, column_of_axis[column]);      // forward
+        pos(1, column) = turned(2, column_of_axis[column]);      // up
+        pos(2, column) = turned(1, column_of_axis[column]);      // right
+    }
+
+    pos(3, 0) = pos(0, 3) = pos(1, 3) = pos(2, 3) = 0.0;
+    pos(3, 3) = 1.0;
+    pos.setTrans(Vec3d(x, y, z));
+
+    return pos;
+}
+
+/* Euler angles (degrees) from a matrix: the inverse of matrixFromEuler(). The matrix is
+ * moved into the quatFromEuler() axis frame by swapping rows and columns (Y <-> Z); the
+ * angles there are (yaw, -pitch, -roll), so the signs are restored. Ranges: yaw and roll +/-180,
+ * pitch +/-90. */
+inline void eulerFromMatrix(const Matrixd& m, double& yaw, double& pitch, double& roll)
+{
+    constexpr int project_axis_of_axis[3] = {0, 2, 1};
+
+    Matrixd turned;
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 3; ++column)
+            turned(row, column) = m(project_axis_of_axis[row], project_axis_of_axis[column]);
+
+    const Vec3d angles = eulerFromQuat(quatFromMatrix(turned));
+    constexpr double deg_in_rad = 180.0 / std::numbers::pi;
+
+    yaw   = angles.x * deg_in_rad;
+    pitch = -angles.y * deg_in_rad;
+    roll  = -angles.z * deg_in_rad;
+}
+
+inline Vec3d eulerFromMatrix(const Matrixd& m)
+{
+    double yaw, pitch, roll;
+    eulerFromMatrix(m, yaw, pitch, roll);
+    return Vec3d(yaw, pitch, roll);
+}
+
+inline Vec3d eulerDegFromMatrixPrev(const Matrixd& pose, const Vec3d& _previous)
+{
+    constexpr double    singular_zone = 2e-6;
+    const Matrixd matrix = pose;
+
+    // The first row is the "forward" axis: (cos(pitch)*cos(yaw), sin(pitch), cos(pitch)*sin(yaw)).
+    const double sin_pitch = std::clamp(matrix(0, 1), -1.0, 1.0);
+    const double cos_pitch = std::sqrt(std::max(0.0, 1.0 - sin_pitch * sin_pitch));
+
+    if (cos_pitch < singular_zone)
+    {
+        const bool top = sin_pitch >= 0.0;
+
+        // The quantity defined at the pole is read from the "up" axis (row 1) and "right" axis (row 2):
+        // yaw - roll at +90, yaw + roll at -90.
+        const double sum = top ? RadiansToDegrees(std::atan2(-matrix(2, 0) - matrix(1, 2), matrix(2, 2) - matrix(1, 0)))
+                               : RadiansToDegrees(std::atan2(matrix(1, 2), matrix(1, 0)));
+        const double yaw = _previous[0];
+
+        return {yaw, top ? 90.0 : -90.0, top ? yaw - sum : sum - yaw};
+    }
+
+    // Outside the zone the representation is unique: each angle is unwrapped toward the nearest previous one.
+    Vec3d angles;
+    eulerFromMatrix(pose, angles.x, angles.y, angles.z);
+
+    for (int i = 0; i < 3; ++i)
+        angles[i] -= 360.0 * std::round((angles[i] - _previous[i]) / 360.0);
+
+    return angles;
+}
+
 
 } // namespace osg

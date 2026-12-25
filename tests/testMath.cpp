@@ -1,5 +1,5 @@
 #include "testUtils.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 #include <gtest/gtest.h>
 
