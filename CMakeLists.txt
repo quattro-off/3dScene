@@ -5,6 +5,9 @@ project(scene3d LANGUAGES C CXX)
 
 # --- Опции ---------------------------------------------------------------------
 option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
+# Персонаж и камера: подключить модуль character (сабмодуль, цели character_core и character_tests)
+# и цикл игрока в приложении. OFF - проект собирается как раньше, с орбитальной камерой.
+option(SCENE3D_BUILD_CHARACTER "Add the character module (player and camera rig) to the scene" ON)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
 # the relative path "../skeleton.xml" works when started from VSCode or by
@@ -14,6 +17,15 @@ foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
 endforeach()
 
 add_subdirectory(osgMath)
+
+# --- Персонаж и камера ---------------------------------------------------------
+# Сабмодуль character (github.com/quattro-off/character): персонаж с ружьём, решатель камеры и фасад
+# Player, без SDL, OpenGL и ImGui. Математика - osgMath этого проекта (цель должна существовать
+# до модуля), поэтому добавляется сразу после него. Цели: character_core и, вместе с тестами
+# (CHARACTER_BUILD_TESTS), character_tests.
+if(SCENE3D_BUILD_CHARACTER)
+    add_subdirectory(character)
+endif()
 
 # --- Ядро: скелет, его прямая кинематика и математика (без GUI) ------------------
 add_library(scene3d_core STATIC
@@ -88,6 +100,13 @@ endif()
 add_executable(scene3d
     source/scene3d.cpp
 )
+
+if(SCENE3D_BUILD_CHARACTER)
+    # Макрос включает в scene3d.cpp цикл игрока (ввод SDL3 -> PlayerInput, камера игрока ->
+    # матрица вида); без него в приложении остаётся орбитальная камера.
+    target_link_libraries(scene3d PRIVATE character_core)
+    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_CHARACTER=1)
+endif()
 
 target_link_libraries(scene3d PRIVATE
     scene3d_core

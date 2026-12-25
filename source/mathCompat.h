@@ -38,6 +38,12 @@
 namespace osg
 {
 
+// The same functions are in camera/mathCompat.h of the character module. Identical definitions
+// of the same inline function may not meet in one translation unit, so the shared functions are
+// written once per translation unit: whichever of the two headers comes first defines them.
+#ifndef CHARACTER_MATHCOMPAT_CORE
+#define CHARACTER_MATHCOMPAT_CORE
+
 /* All vector components are finite (NaN and infinity are rejected). */
 inline bool isFinite(const Vec3d& v)
 {
@@ -314,5 +320,7 @@ inline std::ostream& operator<<(std::ostream& os, const Vec3d& v)
 {
     return os << "(" << v.x << ", " << v.y << ", " << v.z << ")";
 }
+
+#endif   // CHARACTER_MATHCOMPAT_CORE
 
 } // namespace osg

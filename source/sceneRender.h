@@ -279,10 +279,24 @@ namespace scene
             return renderer_;
         }
 
-        // 3D-сцена: очистка кадра, сетка и то, что нарисует drawCallback
+        // Текст подсказки управления в левом верхнем углу (под FPS); живёт, пока живёт приложение.
+        void SetHint(const char* _hint)
+        {
+            hint_ = _hint;
+        }
+
+        // 3D-сцена с орбитальной камерой: очистка кадра, сетка и то, что нарисует drawCallback
         // (примитивы glscene::Renderer).
         template <typename DrawCallback>
         void RenderScene(const OrbitCamera& camera, DrawCallback&& drawCallback)
+        {
+            RenderScene(camera.View(), camera.fovy * kDegToRad, std::forward<DrawCallback>(drawCallback));
+        }
+
+        // То же с произвольной камерой: матрица вида и вертикальный угол обзора в радианах
+        // (камера игрока - source/playerCamera.h).
+        template <typename DrawCallback>
+        void RenderScene(const glscene::Mat4& _view, float _fovy, DrawCallback&& drawCallback)
         {
             int width = 0;
             int height = 0;
@@ -290,12 +304,11 @@ namespace scene
             if (width <= 0 || height <= 0)
                 return;
 
-            constexpr float kDegToRad = 1.7453292519943295769236907684889e-2f;
             const glscene::Mat4 projection = glscene::Perspective(
-                camera.fovy * kDegToRad, static_cast<float>(width) / static_cast<float>(height),
+                _fovy, static_cast<float>(width) / static_cast<float>(height),
                 kNearPlane, kFarPlane);
 
-            renderer_.Begin(camera.View(), projection, width, height);
+            renderer_.Begin(_view, projection, width, height);
             renderer_.DrawGrid(kGridSlices, kGridSpacing);
             drawCallback(renderer_);
             renderer_.End();
@@ -337,7 +350,7 @@ namespace scene
                                 fpsColor, fpsText);
             background->AddText(ImVec2(kOverlayMargin * scale, kHintOffsetY * scale),
                                 ImColor(80.0f / 255.0f, 80.0f / 255.0f, 80.0f / 255.0f),
-                                "LMB: rotate | MMB: pan | Mouse wheel: zoom");
+                                hint_);
             ImGui::PopFont();
 
             ImGui::Render();
@@ -421,8 +434,10 @@ namespace scene
         static constexpr float kHintOffsetY = 50.0f;
         static constexpr float kHintFontSize = 18.0f;
         static constexpr float kLabelGap = 4.0f;
+        static constexpr float kDegToRad = 1.7453292519943295769236907684889e-2f;
 
         Config config_{};
+        const char* hint_ = "LMB: rotate | MMB: pan | Mouse wheel: zoom";
         SDL_Window* window_ = nullptr;
         SDL_GLContext context_ = nullptr;
         ImGuiContext* imguiContext_ = nullptr;
