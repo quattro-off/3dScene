@@ -359,8 +359,20 @@ namespace scene
             // верхнего угла.
             io.IniFilename = nullptr;
 
-            ImGui::StyleColorsLight();
+            // Тёмная палитра редактора (эталонный скриншот): тёмный фон,
+            // синие полосы сворачиваемых секций, серые кнопки, синий
+            // флажок. Базовая тёмная схема ImGui + переопределения цветов.
+            ImGui::StyleColorsDark();
             ImGuiStyle& style = ImGui::GetStyle();
+            style.Colors[ImGuiCol_WindowBg]      = ImVec4(0.10f, 0.10f, 0.12f, 1.00f);
+            style.Colors[ImGuiCol_Header]        = ImVec4(0.10f, 0.17f, 0.33f, 1.00f);
+            style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.14f, 0.22f, 0.42f, 1.00f);
+            style.Colors[ImGuiCol_HeaderActive]  = ImVec4(0.17f, 0.27f, 0.50f, 1.00f);
+            style.Colors[ImGuiCol_Button]        = ImVec4(0.26f, 0.26f, 0.28f, 1.00f);
+            style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.34f, 0.34f, 0.37f, 1.00f);
+            style.Colors[ImGuiCol_ButtonActive]  = ImVec4(0.40f, 0.40f, 0.44f, 1.00f);
+            style.Colors[ImGuiCol_FrameBg]       = ImVec4(0.16f, 0.16f, 0.18f, 1.00f);
+            style.Colors[ImGuiCol_CheckMark]     = ImVec4(0.35f, 0.60f, 0.95f, 1.00f);
 
             // Масштаб интерфейса (DPI) применяется один раз при старте: к
             // размерам элементов (ScaleAllSizes) и к шрифту (FontScaleDpi).

@@ -6,8 +6,8 @@
 // экземпляров. Для версии 1.0 используется единственный профиль typeV_human.xml.
 //
 // Профиль загружается против скелета в bind pose: из bind pose берутся суставные
-// точки, длины сегментов и рамки тел (§ 10.4). Значения по умолчанию в структурах
-// соответствуют элементам, которых нет в XML.
+// точки, длины сегментов, рамки тел (§ 10.4) и оси суставов (§ 10.7). Значения
+// по умолчанию в структурах соответствуют элементам, которых нет в XML.
 //
 // Единицы: метры, килограммы, секунды. Углы в профиле — градусы; в радианы
 // переводятся на границе с Jolt Physics (§ 12.3).
@@ -19,16 +19,20 @@
 #include <vector>
 
 #include <osg/Matrixd>
+#include <osg/Quatd>
 #include <osg/Vec3d>
+
+#include "ragdollTypes.h"
 
 namespace ragdoll
 {
     class SkeletonAdapter;
 
     // Рамка тела (§ 10.4): оси, в которых заданы коллайдер и смещение его центра.
+    // Начало рамки — сустав управляющей кости.
     enum class BodyFrame : uint8_t
     {
-        Segment,    // Y — вдоль сегмента к дистальному суставу, Z — ось сгибания
+        Segment,    // Y — вдоль сегмента к дистальному суставу, Z — ось сгибания, X = Y x Z
         BindWorld   // оси bind pose: X — вперёд, Y — вверх, Z — вправо
     };
 
@@ -36,14 +40,14 @@ namespace ragdoll
     {
         Box,
         Sphere,
-        Capsule      // ось — локальная ось Y рамки тела
+        Capsule      // ось — локальная ось Y рамки тела; полная длина — длина сегмента
     };
 
     // Форма коллайдера, размеры и смещение центра в рамке тела.
     struct ColliderSettings
     {
         ColliderType type = ColliderType::Sphere;
-        osg::Vec3d halfExtents;      // box: полуразмеры по X, Y, Z
+        osg::Vec3d halfExtents;      // box: полуразмеры по X, Y, Z рамки тела
         double radius = 0.0;         // sphere, capsule
         osg::Vec3d position;         // смещение центра коллайдера в рамке тела
     };
@@ -58,18 +62,25 @@ namespace ragdoll
         BodyFrame frame = BodyFrame::Segment;
         ColliderSettings collider;
 
-        osg::Matrixd inertia{};      // тензор инерции; используется, только если hasInertia
+        osg::Matrixd inertia{};      // тензор инерции относительно центра масс в осях
+                                      // рамки тела: диагональ --- моменты инерции, вне
+                                      // диагонали --- центробежные моменты; только если hasInertia
         bool hasInertia = false;
         double friction = 0.5;
         double restitution = 0.0;
-        double linearDamping = 0.05;
+        double linearDamping = 0.02;  // мало: свободное падение за 1 с отличается от g*t^2/2
+                                      // менее чем на 0,6 % (допуск 1 %, ТЗ § 12, п. 5)
         double angularDamping = 0.3;
         double maxLinearVelocity = 30.0;     // м/с
         double maxAngularVelocity = 30.0;    // рад/с
 
-        // Заполняется загрузчиком по bind pose скелета (§ 10.4, § 11.1).
-        osg::Matrixd boneToBody{};   // T_bone_body: от системы управляющей кости к рамке тела
-        double segmentLength = 0.0;  // от сустава driver до сустава tip
+        // Заполняется загрузчиком по bind pose скелета (§ 10.4, § 10.7).
+        osg::Vec3d segment;                   // s — единичный вектор от сустава driver к суставу tip
+        double segmentLength = 0.0;           // от сустава driver до сустава tip
+        osg::Quatd boneToBody;                // от рамки управляющей кости к рамке тела:
+                                              // v_body = boneToBody * v_bone,
+                                              // q_world_body = inverse(boneToBody) * q_world_bone
+        osg::Vec3d centerOfMass;              // центр масс в рамке тела (по коллайдеру)
     };
 
     enum class JointType : uint8_t
@@ -86,7 +97,8 @@ namespace ragdoll
         Backward
     };
 
-    // Соединение двух тел. Пределы — в градусах от bind pose, в осях § 10.7.
+    // Соединение двух тел. Суставная точка — сустав управляющей кости дочернего тела.
+    // Пределы — в градусах от bind pose, в осях § 10.7.
     struct JointSettings
     {
         std::string parent;
@@ -94,21 +106,22 @@ namespace ragdoll
         JointType type = JointType::SixDof;
         HingeBend bend = HingeBend::Forward;     // только для hinge
 
-        double flexionMin = 0.0;
+        double flexionMin = 0.0;                 // sixDof: сгибание, ось s x f
         double flexionMax = 0.0;
-        double lateralMin = 0.0;
+        double lateralMin = 0.0;                 // sixDof: отведение, ось s x l
         double lateralMax = 0.0;
-        double twistMin = 0.0;
+        double twistMin = 0.0;                   // sixDof, swingTwist: скручивание вокруг s
         double twistMax = 0.0;
-        double hingeMin = 0.0;                   // hinge
+        double hingeMin = 0.0;                   // hinge: пределы поворота вокруг оси шарнира
         double hingeMax = 0.0;
         double swingHalfAngle = 0.0;             // swingTwist: полуугол конуса качания
 
         // Заполняется загрузчиком по bind pose скелета: анатомические оси сустава
-        // в мировых координатах bind pose.
-        osg::Vec3d segment;         // s — вдоль дочернего сегмента, к дистальному суставу
-        osg::Vec3d flexionAxis;     // s x f
-        osg::Vec3d lateralAxis;     // s x l
+        // в мировых координатах bind pose, единичные.
+        osg::Vec3d segment;                      // s — вдоль дочернего сегмента, к дистальному суставу
+        osg::Vec3d flexionAxis;                  // s x f; для hinge — ось шарнира по направлению
+                                                  // родительского сегмента (bend)
+        osg::Vec3d lateralAxis;                  // s x l; для hinge и swingTwist — нулевой
     };
 
     // Пороги перехода в Stable и принудительной стабилизации (§ 15).
@@ -140,12 +153,21 @@ namespace ragdoll
     {
         static constexpr size_t npos = static_cast<size_t>(-1);
 
+        // Поддерживаемая версия формата.
+        static constexpr int formatVersion = 2;
+
         int version = 0;
+        std::string status;                      // статус значений, например "provisional"
         osg::Vec3d forward{1.0, 0.0, 0.0};       // оси персонажа в bind pose (§ 10.7)
         osg::Vec3d up{0.0, 1.0, 0.0};
+        std::string source;                      // скелет, для которого составлен профиль
         WorldSettings world;
         std::vector<BodySettings> bodies;
         std::vector<JointSettings> joints;
+
+        // Мировые преобразования рамок тел в bind pose (заполняет загрузчик): по ним
+        // определяются пары тел, коллайдеры которых перекрываются в позе файла (§ 13.3).
+        std::vector<BodyTransform> bindPose;
 
         // Пары идентификаторов тел, столкновения между которыми отключены (§ 13.3).
         std::vector<std::pair<std::string, std::string>> disabledCollisionPairs;
@@ -155,8 +177,13 @@ namespace ragdoll
     };
 
     // Загружает профиль из XML и проверяет его против bind pose скелета (§ 11.3):
-    // сумма масс, дерево соединений, рост скелета, отношение масс, рамки тел.
+    // версия формата, суммы масс, дерево соединений, рост скелета, коллайдеры,
+    // пределы шарниров; заполняет рамки тел, длины сегментов и оси суставов.
+    // Скелет должен быть в bind pose (поза на момент создания адаптера).
     // false — профиль некорректен, текст ошибки — в error; профиль не меняется.
+    // report (необязательный) — отчёт загрузки: скорректированные массы и суммарная
+    // масса после коррекции.
     bool loadRagdollProfile(const std::string& path, const SkeletonAdapter& skeleton,
-                            RagdollProfile& profile, std::string& error);
+                            RagdollProfile& profile, std::string& error,
+                            std::string* report = nullptr);
 } // namespace ragdoll

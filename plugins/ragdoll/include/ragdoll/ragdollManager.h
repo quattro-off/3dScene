@@ -35,6 +35,8 @@ namespace ragdoll
 
         // Экземпляр в состоянии Inactive для скелета адаптера. Профиль проверяется
         // на соответствие скелету; при ошибке — недействительный handle и текст в lastError().
+        // Один скелет — один экземпляр (§ 16.4): пока экземпляр не уничтожен, создать
+        // для того же адаптера другой нельзя.
         RagdollHandle create(const RagdollProfile& profile, SkeletonAdapter& skeleton);
 
         // Помечает экземпляр PendingRemoval и освобождает его тела.
@@ -47,7 +49,10 @@ namespace ragdoll
         // nullptr — недействительный или устаревший handle.
         RagdollInstance* get(RagdollHandle handle);
 
-        // Физика: аккумулятор времени, фиксированные шаги, стабилизация, запись поз.
+        // Физика: аккумулятор времени, фиксированные шаги, стабилизация, запись поз
+        // (§ 14.1, § 14.2). Шаг и подшаги — из профиля первого активного экземпляра:
+        // физический шаг один для всей сцены. Отрицательное или нечисловое deltaTime
+        // приравнивается к нулю; за кадр выполняется не более maxStepsPerFrame шагов.
         void update(double deltaTime);
 
         // Inactive -> Active. Тела создаются по текущей позе скелета.
@@ -99,8 +104,19 @@ namespace ragdoll
 
         RagdollInstance* find(RagdollHandle handle) const;
 
+        // Число экземпляров в состоянии.
+        size_t countInState(InstanceState state) const;
+
+        // Освобождает слот экземпляра в состоянии PendingRemoval.
+        void erase(size_t index);
+        void finishPendingRemovals();
+
         std::unique_ptr<JoltPhysicsBackend> backend_;
         std::vector<Slot> slots_;
+        std::vector<size_t> freeSlots_;
+        std::vector<RagdollInstance*> active_;    // активные экземпляры текущего кадра
+        double accumulator_ = 0.0;
+        bool updating_ = false;
         RagdollStatistics statistics_;
         std::string lastError_;
     };

@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Физическая модель Ragdoll для скелета typeV.
+    Спецификация Ragdoll Plugin v1.2: формат - раздел 11.4, значения - приложение A.
+
+    Статус значений - provisional: длины сегментов и оси измеряются по bind pose
+    skeleton.xml при загрузке; массы, размеры коллайдеров и пределы суставов -
+    антропометрические оценки и типовые значения, они подлежат калибровке
+    (ТЗ v0.3, раздел 12, пункт 9).
+
+    Единицы: метры, килограммы, секунды. Углы - градусы от bind pose.
+    Не указанные параметры тел принимаются по умолчанию: трение 0.5,
+    восстановление 0, демпфирование 0.02 линейное и 0.3 угловое, предельные
+    скорости 30 м/с и 30 рад/с.
+-->
+<ragdollProfile version="2" status="provisional" totalMass="80">
+
+    <skeleton source="skeleton.xml" forward="1 0 0" up="0 1 0"/>
+
+    <world>
+        <gravity>0 -9.81 0</gravity>
+        <fixedTimestep>0.0166667</fixedTimestep>
+        <substeps>2</substeps>
+        <maxStepsPerFrame>5</maxStepsPerFrame>
+        <stabilization>
+            <linearSpeedThreshold>0.05</linearSpeedThreshold>
+            <angularSpeedThreshold>0.15</angularSpeedThreshold>
+            <positionDeltaThreshold>0.005</positionDeltaThreshold>
+            <rotationDeltaThreshold>0.0087</rotationDeltaThreshold>
+            <confirmationTime>0.5</confirmationTime>
+            <maxActiveTime>30</maxActiveTime>
+            <killHeight>-100</killHeight>
+        </stabilization>
+        <massStabilization maxRatio="10" enabled="true"/>
+    </world>
+
+    <bodies>
+        <!-- Туловище: коробки в осях bind pose (X - вперёд, Y - вверх, Z - вправо). -->
+        <body id="Pelvis" driver="typeV_Pelvis" tip="typeV_Spine" frame="bindWorld">
+            <mass>9.01</mass>
+            <collider type="box" halfExtents="0.11 0.08 0.16" position="0 0.03 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="LowerSpine" driver="typeV_Spine" tip="typeV_Spine1" frame="bindWorld">
+            <mass>8.80</mass>
+            <collider type="box" halfExtents="0.10 0.08 0.15" position="0 0.073 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Chest" driver="typeV_Spine1" tip="typeV_Neck" frame="bindWorld">
+            <mass>21.95</mass>
+            <collider type="box" halfExtents="0.11 0.21 0.17" position="0 0.18 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+
+        <!-- Голова: сфера, центр - на 0.10 м выше сустава. -->
+        <body id="Head" driver="typeV_Head" tip="typeV_HeadNub">
+            <mass>6.48</mass>
+            <collider type="sphere" radius="0.10" position="0 0.10 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+
+        <!-- Руки: капсулы вдоль сегмента, длина - по дистальному суставу; кисть - сфера. -->
+        <body id="UpperArm_L" driver="typeV_L_UpperArm" tip="typeV_L_Forearm">
+            <mass>2.24</mass>
+            <collider type="capsule" radius="0.045"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Forearm_L" driver="typeV_L_Forearm" tip="typeV_L_Hand">
+            <mass>1.28</mass>
+            <collider type="capsule" radius="0.035"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Hand_L" driver="typeV_L_Hand" tip="typeV_L_Finger2Nub">
+            <mass>0.48</mass>
+            <collider type="sphere" radius="0.04" position="0 0.07 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="UpperArm_R" driver="typeV_R_UpperArm" tip="typeV_R_Forearm">
+            <mass>2.24</mass>
+            <collider type="capsule" radius="0.045"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Forearm_R" driver="typeV_R_Forearm" tip="typeV_R_Hand">
+            <mass>1.28</mass>
+            <collider type="capsule" radius="0.035"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Hand_R" driver="typeV_R_Hand" tip="typeV_R_Finger2Nub">
+            <mass>0.48</mass>
+            <collider type="sphere" radius="0.04" position="0 0.07 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+
+        <!-- Ноги: капсулы вдоль сегмента; стопа - коробка, стоящая в bind pose на полу. -->
+        <body id="Thigh_L" driver="typeV_L_Thigh" tip="typeV_L_Calf">
+            <mass>8.00</mass>
+            <collider type="capsule" radius="0.075"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Calf_L" driver="typeV_L_Calf" tip="typeV_L_Foot">
+            <mass>3.72</mass>
+            <collider type="capsule" radius="0.055"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Foot_L" driver="typeV_L_Foot" tip="typeV_L_Toe0" frame="bindWorld">
+            <mass>1.16</mass>
+            <collider type="box" halfExtents="0.12 0.03 0.05" position="0.07 -0.062 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Thigh_R" driver="typeV_R_Thigh" tip="typeV_R_Calf">
+            <mass>8.00</mass>
+            <collider type="capsule" radius="0.075"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Calf_R" driver="typeV_R_Calf" tip="typeV_R_Foot">
+            <mass>3.72</mass>
+            <collider type="capsule" radius="0.055"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+        <body id="Foot_R" driver="typeV_R_Foot" tip="typeV_R_Toe0" frame="bindWorld">
+            <mass>1.16</mass>
+            <collider type="box" halfExtents="0.12 0.03 0.05" position="0.07 -0.062 0"/>
+            <friction>0.5</friction>
+            <restitution>0</restitution>
+        </body>
+    </bodies>
+
+    <constraints>
+        <!--
+            Пределы - в градусах от bind pose, в анатомических осях (спецификация, 10.7):
+            flexion - сгибание (при положительном угле конец сегмента уходит вперёд),
+            lateral - отведение (влево), twist - скручивание вокруг сегмента.
+        -->
+        <joint parent="Pelvis" child="LowerSpine" type="sixDof">
+            <limits flexionMin="-15" flexionMax="30" lateralMin="-15" lateralMax="15" twistMin="-15" twistMax="15"/>
+        </joint>
+        <joint parent="LowerSpine" child="Chest" type="sixDof">
+            <limits flexionMin="-15" flexionMax="30" lateralMin="-15" lateralMax="15" twistMin="-15" twistMax="15"/>
+        </joint>
+        <joint parent="Chest" child="Head" type="sixDof">
+            <limits flexionMin="-45" flexionMax="45" lateralMin="-40" lateralMax="40" twistMin="-60" twistMax="60"/>
+        </joint>
+
+        <!-- Плечо: конус качания с полууглом 130 градусов, скручивание +-90. -->
+        <joint parent="Chest" child="UpperArm_L" type="swingTwist">
+            <limits swingHalfAngle="130" twistMin="-90" twistMax="90"/>
+        </joint>
+        <!-- Локоть: в bind pose согнут на 40 градусов; -40 - полное выпрямление. -->
+        <joint parent="UpperArm_L" child="Forearm_L" type="hinge" bend="forward">
+            <limits min="-40" max="110"/>
+        </joint>
+        <joint parent="Forearm_L" child="Hand_L" type="sixDof">
+            <limits flexionMin="-70" flexionMax="70" lateralMin="-20" lateralMax="20" twistMin="-20" twistMax="20"/>
+        </joint>
+        <joint parent="Chest" child="UpperArm_R" type="swingTwist">
+            <limits swingHalfAngle="130" twistMin="-90" twistMax="90"/>
+        </joint>
+        <joint parent="UpperArm_R" child="Forearm_R" type="hinge" bend="forward">
+            <limits min="-40" max="110"/>
+        </joint>
+        <joint parent="Forearm_R" child="Hand_R" type="sixDof">
+            <limits flexionMin="-70" flexionMax="70" lateralMin="-20" lateralMax="20" twistMin="-20" twistMax="20"/>
+        </joint>
+
+        <!-- Бедро: положительное отведение уводит колено влево, поэтому пределы
+             левой и правой ноги зеркальны (приложение A.5). -->
+        <joint parent="Pelvis" child="Thigh_L" type="sixDof">
+            <limits flexionMin="-15" flexionMax="110" lateralMin="-20" lateralMax="40" twistMin="-30" twistMax="30"/>
+        </joint>
+        <!-- Колено: в bind pose согнуто на 12.5 градусов; -15 допускает переразгибание на 2.5 градуса. -->
+        <joint parent="Thigh_L" child="Calf_L" type="hinge" bend="backward">
+            <limits min="-15" max="140"/>
+        </joint>
+        <!-- Голеностоп: сгибание - подъём носка. -->
+        <joint parent="Calf_L" child="Foot_L" type="sixDof">
+            <limits flexionMin="-50" flexionMax="20" lateralMin="-20" lateralMax="20" twistMin="-10" twistMax="10"/>
+        </joint>
+        <joint parent="Pelvis" child="Thigh_R" type="sixDof">
+            <limits flexionMin="-15" flexionMax="110" lateralMin="-40" lateralMax="20" twistMin="-30" twistMax="30"/>
+        </joint>
+        <joint parent="Thigh_R" child="Calf_R" type="hinge" bend="backward">
+            <limits min="-15" max="140"/>
+        </joint>
+        <joint parent="Calf_R" child="Foot_R" type="sixDof">
+            <limits flexionMin="-50" flexionMax="20" lateralMin="-20" lateralMax="20" twistMin="-10" twistMax="10"/>
+        </joint>
+    </constraints>
+
+    <!-- Плечевой сустав на 6 мм наружу боковой грани коробки Chest: капсула плеча
+         перекрывается с грудью, пара отключается фильтром (спецификация, 13.3). -->
+    <selfCollision>
+        <disableCollision a="Chest" b="UpperArm_L"/>
+        <disableCollision a="Chest" b="UpperArm_R"/>
+    </selfCollision>
+
+</ragdollProfile>

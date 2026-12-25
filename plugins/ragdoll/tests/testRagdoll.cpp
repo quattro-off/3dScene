@@ -103,11 +103,6 @@ TEST(RagdollManager, EmptyManagerRejectsHandles)
     EXPECT_FALSE(manager.applyImpulseAt(handle, 0, zero, zero));
     EXPECT_FALSE(manager.applyAngularImpulse(handle, 0, zero));
 
-    EXPECT_FALSE(manager.addStaticPlane(osg::Vec3d(0.0, 1.0, 0.0), zero).isValid());
-    EXPECT_FALSE(manager.addStaticBox(zero, osg::Quatd(), osg::Vec3d(1.0, 1.0, 1.0)).isValid());
-    EXPECT_FALSE(manager.addStaticSphere(zero, 0.5).isValid());
-    EXPECT_FALSE(manager.addStaticCapsule(zero, osg::Quatd(), 0.5, 0.1).isValid());
-
     // Недействительные handle и пустые операции безопасны.
     manager.removeStaticBody(ragdoll::StaticBodyHandle::invalid());
     manager.destroy(handle);
@@ -117,7 +112,7 @@ TEST(RagdollManager, EmptyManagerRejectsHandles)
     EXPECT_TRUE(debugData.bodies.empty());
 }
 
-TEST(RagdollManager, CreateReportsNotImplemented)
+TEST(RagdollManager, CreateRejectsEmptyProfile)
 {
     PluginPtr plugin = createPlugin();
     ASSERT_NE(plugin, nullptr);
@@ -127,10 +122,12 @@ TEST(RagdollManager, CreateReportsNotImplemented)
     std::unique_ptr<ragdoll::SkeletonAdapter> adapter = ragdoll::createSkeletonAdapter(skeleton);
     ASSERT_NE(adapter, nullptr);
 
+    // Профиль без тел не образует физическую модель.
     ragdoll::RagdollProfile profile;
     ragdoll::RagdollManager& manager = plugin->manager();
     EXPECT_FALSE(manager.create(profile, *adapter).isValid());
     EXPECT_FALSE(manager.lastError().empty());
+    EXPECT_EQ(manager.inactiveCount(), 0u);
 }
 
 TEST(RagdollProfile, BodyIndexFindsBodyById)
@@ -153,7 +150,8 @@ TEST(SkeletonAdapter, IsCreatedForLoadedSkeleton)
     ASSERT_NE(adapter, nullptr);
     EXPECT_EQ(&adapter->skeleton(), &skeleton);
 
-    // Каркас: адаптер не читает и не пишет позу, но все операции безопасны.
+    // Пока профиль не привязан (setProfile), адаптер не читает позу скелета, но все
+    // операции безопасны.
     EXPECT_TRUE(adapter->readPose().empty());
     ragdoll::SkeletonMotion motion;
     EXPECT_FALSE(adapter->readMotion(motion));

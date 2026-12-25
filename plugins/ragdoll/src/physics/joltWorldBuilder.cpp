@@ -2,12 +2,31 @@
 
 namespace ragdoll
 {
-    bool JoltWorldBuilder::setup(JPH::PhysicsSystem&, const JoltPhysicsBackend::WorldParameters&,
+    bool JoltWorldBuilder::setup(JPH::PhysicsSystem& physicsSystem,
+                                 const JoltPhysicsBackend::CollisionLayers& layers,
+                                 const JoltPhysicsBackend::WorldParameters& parameters,
                                  std::string& error)
     {
-        // TODO(этап 3): широкая фаза и границы мира; этап 5: слои столкновений и
-        // фильтр self-collision (GroupFilterTable).
-        error = "JoltWorldBuilder::setup: not implemented";
-        return false;
+        // Границы мира. Число тел складывается из подвижных и неподвижных; идентификатор
+        // тела в Jolt ограничен.
+        if (parameters.maxRigidBodies <= 0 || parameters.maxStaticBodies < 0 ||
+            parameters.maxBodyPairs <= 0 || parameters.maxContactConstraints <= 0)
+        {
+            error = "JoltWorldBuilder::setup: world limits must be positive";
+            return false;
+        }
+        const uint64_t bodies = uint64_t(parameters.maxRigidBodies) + uint64_t(parameters.maxStaticBodies);
+        if (bodies > uint64_t(JPH::BodyID::cMaxBodyIndex) + 1u)
+        {
+            error = "JoltWorldBuilder::setup: the number of bodies exceeds the limit of Jolt";
+            return false;
+        }
+
+        // Мьютексы тел --- 0: Jolt выбирает их число сам. Слои столкновений (§ 13.2) ---
+        // таблицы объекта CollisionLayers; интерфейсы живут дольше системы.
+        physicsSystem.Init(JPH::uint(bodies), 0, JPH::uint(parameters.maxBodyPairs),
+                           JPH::uint(parameters.maxContactConstraints), layers.broadPhase,
+                           layers.objectVsBroadPhase, layers.objectVsObject);
+        return true;
     }
 } // namespace ragdoll

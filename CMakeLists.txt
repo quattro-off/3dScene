@@ -6,6 +6,7 @@ project(scene3d LANGUAGES C CXX)
 # --- Опции ---------------------------------------------------------------------
 option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
 option(SCENE3D_BUILD_RAGDOLL "Build the ragdoll plugin targets (ragdoll_core, ragdoll_plugin, ragdoll_tests)" ON)
+option(SCENE3D_BUILD_ANIMATION "Build the animation subsystem (animation_core) and the Animation editor tab" ON)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
 # the relative path "../skeleton.xml" works when started from VSCode or by
@@ -18,8 +19,8 @@ add_subdirectory(osgMath)
 
 # --- Ядро: скелет, его прямая кинематика и математика (без GUI) ------------------
 add_library(scene3d_core STATIC
-    source/skeleton.cpp
-    source/tinyxml2.cpp
+    core/skeleton.cpp
+    core/tinyxml2.cpp
 )
 
 target_compile_features(scene3d_core PUBLIC cxx_std_23)
@@ -29,7 +30,7 @@ target_link_libraries(scene3d_core PUBLIC osgMath)
 
 target_include_directories(scene3d_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"              # контейнеры ed/ (ed/string.h, ed/vector.h, ...)
-    "${CMAKE_CURRENT_SOURCE_DIR}/source"       # bone.h, skeleton.h, chainPosition.h, mathCompat.h, tinyxml2.h
+    "${CMAKE_CURRENT_SOURCE_DIR}/core"         # bone.h, skeleton.h, chainPosition.h, mathCompat.h, tinyxml2.h
 )
 
 # Заголовки osgMath рассчитаны на /W3: безымянные объединения (C4201) и
@@ -155,6 +156,37 @@ if(SCENE3D_BUILD_RAGDOLL)
     endif()
 endif()
 
+# --- Подсистема анимации -------------------------------------------------------
+# plugins/animation — источник позы скелета (спецификация —
+# docs/Animation_Plugin_v1.0.md). Статическая библиотека animation_core:
+# загрузчик клипов, плеер и источник позы; не зависит от ImGui, OpenGL и
+# Jolt. AnimationSource принимает SkeletonAdapter плагина Ragdoll, поэтому
+# подключается к сцене только вместе с ним (SCENE3D_BUILD_ANIMATION=OFF или
+# SCENE3D_BUILD_RAGDOLL=OFF — вкладка Animation рисуется заглушкой).
+if(SCENE3D_BUILD_ANIMATION)
+    add_library(animation_core STATIC
+        plugins/animation/src/animationLoader.cpp
+        plugins/animation/src/animationPlayer.cpp
+        plugins/animation/src/animationSource.cpp
+    )
+
+    target_link_libraries(animation_core PUBLIC scene3d_core)
+
+    target_include_directories(animation_core PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/animation/include"
+    )
+
+    # SkeletonAdapter — только заголовочный интерфейс (абстрактный класс):
+    # ссылки в AnimationSource не требуют линковки ragdoll_core.
+    target_include_directories(animation_core PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/include"
+    )
+
+    if(MSVC)
+        target_compile_options(animation_core PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+    endif()
+endif()
+
 # --- Приложение ----------------------------------------------------------------
 # source/scene/Scene.cpp — хост сцены: скелеты, плагин Ragdoll, стадия update(deltaTime).
 add_executable(scene3d
@@ -169,11 +201,28 @@ target_link_libraries(scene3d PRIVATE
     SDL3::SDL3
 )
 
+if(SCENE3D_BUILD_RAGDOLL OR SCENE3D_BUILD_ANIMATION)
+    # Док-панель редактора (source/editorPanel.cpp): общие окно и вкладки
+    # Animation/Ragdoll; только при собранной хотя бы одной подсистеме.
+    target_sources(scene3d PRIVATE source/editorPanel.cpp)
+endif()
+
 if(SCENE3D_BUILD_RAGDOLL)
     # Макрос включает в scene/Scene.h реализацию ragdoll::IRagdollScene; без него
     # хост остаётся только владельцем скелетов.
     target_link_libraries(scene3d PRIVATE ragdoll_plugin)
     target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_RAGDOLL=1)
+    # Панель вкладки Ragdoll и отладочная отрисовка (source/ragdollPanel.cpp,
+    # source/ragdollDebugDraw.h): только при собранном плагине.
+    target_sources(scene3d PRIVATE source/ragdollPanel.cpp)
+endif()
+
+if(SCENE3D_BUILD_ANIMATION)
+    # Макрос включает в scene/Scene.h владение AnimationSource; вкладка
+    # Animation (source/animationPanel.cpp) — только при собранной подсистеме.
+    target_link_libraries(scene3d PRIVATE animation_core)
+    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_ANIMATION=1)
+    target_sources(scene3d PRIVATE source/animationPanel.cpp)
 endif()
 
 target_include_directories(scene3d PRIVATE
@@ -225,18 +274,102 @@ if(SCENE3D_BUILD_TESTS)
     add_test(NAME scene3d_tests COMMAND scene3d_tests "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml")
 
     if(SCENE3D_BUILD_RAGDOLL)
-        # Тесты плагина Ragdoll: путь к скелету передаётся аргументом, как у scene3d_tests.
+        # Тесты плагина Ragdoll: пути к скелету и к профилю передаются аргументами,
+        # как путь к скелету у scene3d_tests.
         add_executable(ragdoll_tests
             plugins/ragdoll/tests/testMain.cpp
             plugins/ragdoll/tests/testRagdoll.cpp
+            plugins/ragdoll/tests/testRagdollManager.cpp
+            plugins/ragdoll/tests/testPoseConverter.cpp
+            plugins/ragdoll/tests/testSkeletonMapping.cpp
+            plugins/ragdoll/tests/testSkeletonAdapter.cpp
+            plugins/ragdoll/tests/testProfileLoader.cpp
+            plugins/ragdoll/tests/testPhysicsBackend.cpp
         )
 
-        target_link_libraries(ragdoll_tests PRIVATE ragdoll_plugin GTest::gtest)
+        # Jolt подключается к тестам напрямую: их часть компилирует внутренний
+        # заголовок физического ядра, а с ним — заголовки Jolt и его определения.
+        target_link_libraries(ragdoll_tests PRIVATE ragdoll_plugin Jolt GTest::gtest)
+
+        # Unit-тесты физического ядра (спецификация § 21.1) подключают его внутренний
+        # заголовок physics/joltPhysicsBackend.h.
+        target_include_directories(ragdoll_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/src")
 
         if(MSVC)
             target_compile_options(ragdoll_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
         endif()
 
-        add_test(NAME ragdoll_tests COMMAND ragdoll_tests "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml")
+        add_test(NAME ragdoll_tests COMMAND ragdoll_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml")
+    endif()
+
+    if(SCENE3D_BUILD_ANIMATION)
+        # Тесты подсистемы анимации (спецификация Animation v1.0 § 6.6):
+        # загрузчик клипов, плеер и источник позы. Шпион-адаптер (testUtils.h)
+        # построен на заголовочном интерфейсе плагина Ragdoll — линковка
+        # ragdoll_core не требуется.
+        add_executable(animation_tests
+            plugins/animation/tests/testMain.cpp
+            plugins/animation/tests/testAnimationLoader.cpp
+            plugins/animation/tests/testAnimationPlayer.cpp
+            plugins/animation/tests/testAnimationSource.cpp
+        )
+
+        target_link_libraries(animation_tests PRIVATE animation_core GTest::gtest)
+
+        # SkeletonAdapter — только заголовочный интерфейс (абстрактный класс):
+        # шпион-адаптеру линковка ragdoll_core не нужна.
+        target_include_directories(animation_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/include")
+
+        if(MSVC)
+            target_compile_options(animation_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+        endif()
+
+        add_test(NAME animation_tests COMMAND animation_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml")
+    endif()
+
+    if(SCENE3D_BUILD_RAGDOLL AND SCENE3D_BUILD_ANIMATION)
+        # Тесты GUI: хост сцены и панели редактора с headless ImGui (без окна
+        # и OpenGL — виджеты рисуются в draw data). Исходники приложения
+        # (Scene и панели) компилируются в цель, как и в scene3d; нужны обе
+        # подсистемы, потому что панели связаны через хост.
+        add_executable(gui_tests
+            source/scene/Scene.cpp
+            source/editorPanel.cpp
+            source/animationPanel.cpp
+            source/ragdollPanel.cpp
+            tests/gui/testMain.cpp
+            tests/gui/testSceneHost.cpp
+            tests/gui/testAnimationPanel.cpp
+            tests/gui/testEditorDock.cpp
+        )
+
+        target_compile_definitions(gui_tests PRIVATE
+            SCENE3D_BUILD_RAGDOLL=1
+            SCENE3D_BUILD_ANIMATION=1
+            SCENE3D_GUI_TESTS=1)      # белый ящик: UI-состояние AnimationPanel
+
+        target_include_directories(gui_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/source")
+
+        # Jolt подключается напрямую, как ragdoll_tests: ragdoll_core —
+        # статическая библиотека, её зависимость от Jolt — PRIVATE. Glad —
+        # заголовки glScene.h (их тянет ragdollDebugDraw.h); функции GL
+        # тесты не вызывают.
+        target_link_libraries(gui_tests PRIVATE
+            scene3d_core animation_core ragdoll_plugin imgui glad GTest::gtest Jolt)
+
+        if(MSVC)
+            target_compile_options(gui_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+        endif()
+
+        add_test(NAME gui_tests COMMAND gui_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml")
     endif()
 endif()

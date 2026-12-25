@@ -1,0 +1,269 @@
+#pragma once
+
+// Отладочный рендерер подсистемы Ragdoll (спецификация v1.2 § 17; спецификация
+// GUI v1.0 § 9): рисует снимок RagdollManager::collectDebugData() средствами
+// glscene::Renderer. Физического кода здесь нет: только примитивы и цвета из
+// снимка. Профиль (необязательный) нужен для формы коллайдеров, длин сегментов
+// и центров масс; без него тела рисуются цилиндрами радиуса 0.05 м.
+//
+// Вызывается из drawCallback кадра приложения после скелета.
+
+#include "glScene.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "ragdoll/ragdollProfile.h"
+#include "ragdoll/ragdollTypes.h"
+
+namespace app
+{
+    // Флаги визуализации (спецификация GUI v1.0 § 9). Панель копирует свои
+    // переключатели сюда каждый кадр.
+    struct DebugDrawSettings
+    {
+        bool showBodies         = true;
+        bool showColliders      = true;
+        bool showJoints         = false;
+        bool showMassCenters    = false;
+        bool showContacts       = false;
+        bool showContactNormals = false;
+    };
+
+    namespace debugdraw
+    {
+        // Число пи (в проекте нет константы пи в открытых заголовках).
+        inline constexpr double kPi = 3.14159265358979323846;
+
+        // Цвета отладочной геометрии.
+        inline constexpr glscene::Color kBody{200.0f / 255.0f, 200.0f / 255.0f, 200.0f / 255.0f};
+        inline constexpr glscene::Color kCollider{1.0f, 161.0f / 255.0f, 0.0f};
+        inline constexpr glscene::Color kJoint{1.0f, 215.0f / 255.0f, 0.0f};
+        inline constexpr glscene::Color kAxisX{1.0f, 41.0f / 255.0f, 55.0f / 255.0f};
+        inline constexpr glscene::Color kAxisY{0.0f, 158.0f / 255.0f, 47.0f / 255.0f};
+        inline constexpr glscene::Color kAxisZ{70.0f / 255.0f, 120.0f / 255.0f, 1.0f};
+        inline constexpr glscene::Color kMassCenter{1.0f, 0.0f, 1.0f};
+        inline constexpr glscene::Color kContact{1.0f, 41.0f / 255.0f, 55.0f / 255.0f};
+        inline constexpr glscene::Color kNormal{0.0f, 1.0f, 1.0f};
+
+        // Единичный вектор либо нулевой вектор (для нулевого или выродившегося).
+        inline osg::Vec3d UnitOrZero(osg::Vec3d v)
+        {
+            const double norm = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            if (!(norm > 1.0e-12))
+                return {};
+            return v * (1.0 / norm);
+        }
+
+        // Ось, ортогональная заданной: перпендикуляр к наименее связанной
+        // с ней координатной оси (как в glscene::DrawCylinder).
+        inline osg::Vec3d PerpTo(const osg::Vec3d& axis)
+        {
+            const osg::Vec3d helper = std::fabs(axis.z()) < 0.9
+                                        ? osg::Vec3d(0.0, 0.0, 1.0)
+                                        : osg::Vec3d(0.0, 1.0, 0.0);
+            return UnitOrZero(axis ^ helper);
+        }
+
+        // Круг радиуса r в плоскости, ортогональной оси n, 24 сегмента.
+        inline void DrawCircle(glscene::Renderer& renderer, const osg::Vec3d& center,
+                               const osg::Vec3d& axis, double radius,
+                               const glscene::Color& color)
+        {
+            const osg::Vec3d n = UnitOrZero(axis);
+            const osg::Vec3d u = PerpTo(n);
+            const osg::Vec3d v = n ^ u;
+
+            constexpr int kSegments = 24;
+            for (int segment = 0; segment < kSegments; ++segment)
+            {
+                const double theta0 = 2.0 * kPi * segment / kSegments;
+                const double theta1 = 2.0 * kPi * (segment + 1) / kSegments;
+                const osg::Vec3d a = center + u * (radius * std::cos(theta0))
+                                      + v * (radius * std::sin(theta0));
+                const osg::Vec3d b = center + u * (radius * std::cos(theta1))
+                                      + v * (radius * std::sin(theta1));
+                renderer.DrawLine(a, b, color);
+            }
+        }
+
+        // Капсула проволокой: два круга на концах и четыре образующие.
+        inline void DrawCapsuleWire(glscene::Renderer& renderer, const osg::Vec3d& center,
+                                    const osg::Quatd& orientation, double halfHeight,
+                                    double radius, const glscene::Color& color)
+        {
+            const osg::Vec3d axis = UnitOrZero(orientation * osg::Vec3d(0.0, 1.0, 0.0));
+            const osg::Vec3d first = center + axis * halfHeight;
+            const osg::Vec3d second = center - axis * halfHeight;
+            DrawCircle(renderer, first, axis, radius, color);
+            DrawCircle(renderer, second, axis, radius, color);
+
+            const osg::Vec3d u = PerpTo(axis);
+            const osg::Vec3d v = axis ^ u;
+            constexpr int kRails = 4;
+            for (int rail = 0; rail < kRails; ++rail)
+            {
+                const double theta = 2.0 * kPi * rail / kRails;
+                const osg::Vec3d offset = u * (radius * std::cos(theta))
+                                       + v * (radius * std::sin(theta));
+                renderer.DrawLine(first + offset, second + offset, color);
+            }
+        }
+
+        // Бокс проволокой: 8 углов и 12 рёбер.
+        inline void DrawBoxWire(glscene::Renderer& renderer, const osg::Vec3d& center,
+                                const osg::Quatd& orientation, const osg::Vec3d& halfExtents,
+                                const glscene::Color& color)
+        {
+            const double hx = halfExtents[0];
+            const double hy = halfExtents[1];
+            const double hz = halfExtents[2];
+
+            osg::Vec3d corners[8];
+            for (int index = 0; index < 8; ++index)
+            {
+                const double sx = (index & 4) != 0 ? hx : -hx;
+                const double sy = (index & 2) != 0 ? hy : -hy;
+                const double sz = (index & 1) != 0 ? hz : -hz;
+                corners[index] = center + orientation * osg::Vec3d(sx, sy, sz);
+            }
+
+            for (int index = 0; index < 8; ++index)
+            {
+                for (int bit = 0; bit < 3; ++bit)
+                {
+                    const int other = index ^ (1 << bit);
+                    if (other > index)
+                        renderer.DrawLine(corners[index], corners[other], color);
+                }
+            }
+        }
+
+        // Радиус и длина тела для cylиндра: из коллайдера профиля либо оценка.
+        inline void BodyShape(const ragdoll::BodySettings& settings, double& radius,
+                              double& length)
+        {
+            radius = settings.collider.type == ragdoll::ColliderType::Sphere
+                       ? settings.collider.radius
+                       : settings.collider.type == ragdoll::ColliderType::Capsule
+                       ? settings.collider.radius
+                       : std::max(settings.collider.halfExtents[0],
+                                  std::max(settings.collider.halfExtents[1],
+                                           settings.collider.halfExtents[2]));
+            length = settings.segmentLength > 0.0 ? settings.segmentLength : 0.3;
+            if (!(radius > 0.0))
+                radius = 0.05;
+        }
+    } // namespace debugdraw
+
+    // Отрисовка снимка состояния физической системы. profile — текущий профиль
+    // панели (формы коллайдеров, длины сегментов, центры масс); nullptr —
+    // упрощённая отрисовка.
+    inline void DrawRagdollDebug(glscene::Renderer& renderer,
+                                 const ragdoll::RagdollDebugData& data,
+                                 const DebugDrawSettings& settings,
+                                 const ragdoll::RagdollProfile* profile)
+    {
+        // Тела: цилиндр от сустава управляющей кости вдоль сегмента.
+        if (settings.showBodies)
+        {
+            for (const ragdoll::DebugBody& body : data.bodies)
+            {
+                double radius = 0.05;
+                double length = 0.3;
+                if (profile != nullptr && body.body < profile->bodies.size())
+                    debugdraw::BodyShape(profile->bodies[body.body], radius, length);
+
+                const osg::Vec3d start = body.transform.position;
+                const osg::Vec3d end = start
+                                     + body.transform.orientation * osg::Vec3d(0.0, length, 0.0);
+                renderer.DrawCylinder(start, end, radius, debugdraw::kBody);
+            }
+        }
+
+        // Коллайдеры: форма из профиля (сфера, капсула, бокс).
+        if (settings.showColliders && profile != nullptr)
+        {
+            for (const ragdoll::DebugBody& body : data.bodies)
+            {
+                if (body.body >= profile->bodies.size())
+                    continue;
+                const ragdoll::BodySettings& settingsBody = profile->bodies[body.body];
+                const ragdoll::ColliderSettings& collider = settingsBody.collider;
+                const osg::Vec3d center = body.transform.position
+                                        + body.transform.orientation * collider.position;
+
+                switch (collider.type)
+                {
+                case ragdoll::ColliderType::Sphere:
+                    renderer.DrawSphereWires(center, collider.radius, 12, 8,
+                                             debugdraw::kCollider);
+                    break;
+                case ragdoll::ColliderType::Capsule:
+                    debugdraw::DrawCapsuleWire(renderer, center, body.transform.orientation,
+                                               settingsBody.segmentLength * 0.5,
+                                               collider.radius, debugdraw::kCollider);
+                    break;
+                case ragdoll::ColliderType::Box:
+                    debugdraw::DrawBoxWire(renderer, center, body.transform.orientation,
+                                           collider.halfExtents, debugdraw::kCollider);
+                    break;
+                }
+            }
+        }
+
+        // Суставы: точка и три оси рамки дочернего тела.
+        if (settings.showJoints)
+        {
+            constexpr double kAxisLength = 0.08;
+            for (const ragdoll::BodyTransform& joint : data.joints)
+            {
+                renderer.DrawSphere(joint.position, 0.02, debugdraw::kJoint);
+                const osg::Vec3d xAxis = joint.orientation * osg::Vec3d(1.0, 0.0, 0.0);
+                const osg::Vec3d yAxis = joint.orientation * osg::Vec3d(0.0, 1.0, 0.0);
+                const osg::Vec3d zAxis = joint.orientation * osg::Vec3d(0.0, 0.0, 1.0);
+                renderer.DrawLine(joint.position, joint.position + xAxis * kAxisLength,
+                                  debugdraw::kAxisX);
+                renderer.DrawLine(joint.position, joint.position + yAxis * kAxisLength,
+                                  debugdraw::kAxisY);
+                renderer.DrawLine(joint.position, joint.position + zAxis * kAxisLength,
+                                  debugdraw::kAxisZ);
+            }
+        }
+
+        // Центры масс: точка в мировый координате рамки тела.
+        if (settings.showMassCenters && profile != nullptr)
+        {
+            for (const ragdoll::DebugBody& body : data.bodies)
+            {
+                if (body.body >= profile->bodies.size())
+                    continue;
+                const osg::Vec3d center = body.transform.position
+                                        + body.transform.orientation
+                                        * profile->bodies[body.body].centerOfMass;
+                renderer.DrawSphere(center, 0.015, debugdraw::kMassCenter);
+            }
+        }
+
+        // Контакты и нормали.
+        if (settings.showContacts)
+        {
+            for (const osg::Vec3d& point : data.contactPoints)
+                renderer.DrawSphere(point, 0.012, debugdraw::kContact);
+        }
+        if (settings.showContactNormals)
+        {
+            for (size_t index = 0; index < data.contactPoints.size(); ++index)
+            {
+                if (index >= data.contactNormals.size())
+                    break;
+                const osg::Vec3d normal = debugdraw::UnitOrZero(data.contactNormals[index]);
+                if (!(normal.length() > 1.0e-12))
+                    continue;
+                renderer.DrawLine(data.contactPoints[index],
+                                  data.contactPoints[index] + normal * 0.1,
+                                  debugdraw::kNormal);
+            }
+        }
+    }
+} // namespace app
