@@ -2,6 +2,8 @@
 
 // Общие помощники тестов GUI: контекст ImGui без окна и OpenGL (headless)
 // и хост сцены с панелями редактора (спецификация GUI v1.0 § 3, § 11).
+// Хост стартует без скелета — как приложение: скелет загружает подсистема
+// анимации через вкладку Animation (§ 11.3).
 
 #include <ed/string.h>
 
@@ -9,17 +11,20 @@
 
 #include <imgui.h>
 
+#include <cmath>
+#include <filesystem>
 #include <memory>
-#include <numbers>
 #include <string>
 
+#include <osg/Quatd>
 #include <osg/Vec3d>
 
-#include "animation/animationTypes.h"
+#include "animation/animationPlayer.h"
 
 #include "ragdoll/iRagdollPlugin.h"
 #include "ragdoll/ragdollManager.h"
 #include "ragdoll/ragdollProfile.h"
+#include "ragdoll/ragdollTypes.h"
 #include "ragdoll/skeletonAdapter.h"
 
 #include "editorPanel.h"
@@ -36,9 +41,20 @@ namespace test
     ed::string& skeletonPath();
     ed::string& profilePath();
 
+    inline std::string skeletonPathText()
+    {
+        return std::string(skeletonPath().c_str());
+    }
+
     inline std::string profilePathText()
     {
         return std::string(profilePath().c_str());
+    }
+
+    // Каталог данных приложения — каталог skeleton.xml (корень репозитория).
+    inline std::string dataDirectory()
+    {
+        return std::filesystem::path(skeletonPathText()).parent_path().string();
     }
 
     // Поворот вокруг оси X, Y или Z на угол (радианы).
@@ -50,40 +66,11 @@ namespace test
         return osg::Quatd(angle, osg::Vec3d(v[0], v[1], v[2]));
     }
 
-    // Клип с корневым треком: смещение 0 → 0.3 м по X за `duration` секунд,
-    // линейно (конечная разность позиции корня даёт скорость 0.3 м/с).
-    inline anim::AnimationClip makeRootClip(double duration)
+    // Две ориентации — одна и та же (кватернионы могут отличаться знаком).
+    inline bool sameRotation(const osg::Quatd& a, const osg::Quatd& b)
     {
-        anim::AnimationClip clip;
-        clip.name = "root_clip";
-        clip.fps = 30;
-        anim::Keyframe start;
-        start.time = 0.0;
-        anim::Keyframe end;
-        end.time = duration;
-        end.translation = osg::Vec3d(0.3, 0.0, 0.0);
-        clip.root = {start, end};
-        clip.duration = duration;
-        return clip;
-    }
-
-    // Клип с треком typeV_Spine: единичная ориентация → поворот на 90° вокруг Z.
-    inline anim::AnimationClip makeSpineClip(double duration)
-    {
-        anim::AnimationClip clip;
-        clip.name = "spine_clip";
-        clip.fps = 30;
-        anim::BoneTrack track;
-        track.boneId = "typeV_Spine";
-        anim::Keyframe start;
-        start.time = 0.0;   // единичная
-        anim::Keyframe end;
-        end.time = duration;
-        end.rotation = rot('z', 0.5 * std::numbers::pi);
-        track.keys = {start, end};
-        clip.tracks = {track};
-        clip.duration = duration;
-        return clip;
+        return std::abs(a.w() * b.w() + a.x() * b.x() +
+                        a.y() * b.y() + a.z() * b.z()) > 1.0 - 1e-12;
     }
 
     // Контекст ImGui без окна и бэкендов: NewFrame/Render работают, виджеты
@@ -100,7 +87,7 @@ namespace test
             io.LogFilename = nullptr;
             io.DisplaySize = ImVec2(1600.0f, 900.0f);
             io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
-            io.DeltaTime = 1.0 / 60.0;
+            io.DeltaTime = 1.0f / 60.0f;
 
             // Атлас шрифтов строится бэкендом рендерера; без него ImGui
             // падает на ассерте при первом Text(). Собираем вручную.
@@ -115,18 +102,17 @@ namespace test
         }
     };
 
-    // Хост сцены с загруженным скелетом, инициализированным плагином Ragdoll
-    // и всеми тремя панелями редактора (GUI v1.0 § 3).
+    // Хост сцены с инициализированным плагином Ragdoll и всеми панелями
+    // редактора (GUI v1.0 § 3). Скелет не загружен — как у приложения на старте.
     class EditorFixture : public ImGuiHeadless
     {
     protected:
         void SetUp() override
         {
             ImGuiHeadless::SetUp();
-            ASSERT_TRUE(host.addSkeleton(skeletonPath().c_str()));
             ASSERT_TRUE(host.initialize());
-            ragdollPanel = std::make_unique<app::RagdollPanel>(*host.skeletonAdapter(0));
-            animationPanel = std::make_unique<app::AnimationPanel>(host);
+            ragdollPanel = std::make_unique<app::RagdollPanel>(host, dataDirectory());
+            animationPanel = std::make_unique<app::AnimationPanel>(host, dataDirectory());
             animationPanel->attachRagdollPanel(*ragdollPanel);
             editor = std::make_unique<app::EditorPanel>(host);
             editor->attachRagdollPanel(*ragdollPanel);
@@ -135,8 +121,8 @@ namespace test
 
         void TearDown() override
         {
-            // Панели ссылаются на скелет и адаптер хоста — уничтожаем их
-            // раньше хоста (порядок объявления членов ниже это обеспечивает).
+            // Панели ссылаются на хост — уничтожаем их раньше хоста
+            // (порядок объявления членов ниже это обеспечивает).
             editor.reset();
             ragdollPanel.reset();
             animationPanel.reset();
@@ -144,7 +130,8 @@ namespace test
         }
 
         // Кадр приложения: ImGui::NewFrame → EditorPanel::draw (prepare обеих
-        // панелей и виджеты) → Render (§ 12: панели — до физического шага).
+        // панелей и виджеты активной вкладки) → Render (§ 12: панели — до
+        // физического шага).
         void runFrames(int count)
         {
             for (int index = 0; index < count; ++index)
@@ -153,6 +140,47 @@ namespace test
                 editor->draw();
                 ImGui::Render();
             }
+        }
+
+        // Стадия обновления кадра — физический шаг (§ 12).
+        void stepPhysics(double deltaTime)
+        {
+            host.update(deltaTime);
+        }
+
+        // Один прогон с виджетами вкладки Ragdoll (в доке рисуется только
+        // активная вкладка — по умолчанию Animation). Окно рисуется три кадра:
+        // в первых кадрах оно авто-подгоняется и draw data может быть пуста.
+        void drawRagdollTab()
+        {
+            for (int frame = 0; frame < 3; ++frame)
+            {
+                ImGui::NewFrame();
+                ImGui::Begin("Ragdoll tab");
+                ragdollPanel->drawSections(host.plugin()->manager());
+                ImGui::End();
+                ImGui::Render();
+            }
+        }
+
+        // Один прогон с виджетами вкладки Animation вне дока (три кадра — как выше).
+        void drawAnimationTab()
+        {
+            for (int frame = 0; frame < 3; ++frame)
+            {
+                ImGui::NewFrame();
+                ImGui::Begin("Animation tab");
+                animationPanel->drawSections(host);
+                ImGui::End();
+                ImGui::Render();
+            }
+        }
+
+        // Загружает skeleton.xml через хост — то же, что кнопка «Загрузить
+        // скелет...» вкладки Animation. Текст причины — в loadError.
+        bool loadSkeleton()
+        {
+            return host.loadSkeleton(skeletonPathText(), &loadError);
         }
 
         // Загружает профиль typeV_human.xml и привязывает его к адаптеру
@@ -170,6 +198,7 @@ namespace test
         scene::Scene host;                    // объявлен первым — уничтожается последним
         ragdoll::RagdollProfile profile;
         std::string profileError;
+        std::string loadError;
         std::unique_ptr<app::RagdollPanel> ragdollPanel;
         std::unique_ptr<app::AnimationPanel> animationPanel;
         std::unique_ptr<app::EditorPanel> editor;

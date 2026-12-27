@@ -3,17 +3,17 @@
 #include "imgui.h"
 
 #include <algorithm>
-#include <cstdio>
 #include <filesystem>
 #include <string>
 
 #include "scene/Scene.h"
 #include "skeleton.h"
-#include "animation/animationLoader.h"
+#include "animation/animationSource.h"
 
 #if defined(SCENE3D_BUILD_RAGDOLL)
 #include "ragdollPanel.h"
 #include "ragdoll/iRagdollPlugin.h"
+#include "ragdoll/ragdollInstance.h"
 #include "ragdoll/ragdollManager.h"
 #include "ragdoll/skeletonAdapter.h"
 #endif
@@ -22,15 +22,46 @@ namespace app
 {
     namespace
     {
-        // Каталог клипов относительно рабочего каталога приложения
-        // (приложение запускается из build-каталога, как и skeleton.xml).
-        constexpr const char* kAnimationsDir = "../animations";
+        // Файл скелета, выбираемый в списке до первой загрузки.
+        constexpr const char* kDefaultSkeletonFile = "skeleton.xml";
 
         std::string basename(const std::string& path)
         {
             const size_t slash = path.find_last_of("/\\");
             return slash == std::string::npos ? path : path.substr(slash + 1);
         }
+
+        // Один и тот же файл: каталоги из разных источников могут отличаться
+        // разделителем и записью пути.
+        bool samePath(const std::string& a, const std::string& b)
+        {
+            if (a.empty() || b.empty())
+                return false;
+            return std::filesystem::path(a).lexically_normal()
+                == std::filesystem::path(b).lexically_normal();
+        }
+
+#if defined(SCENE3D_BUILD_RAGDOLL)
+        // Поза принадлежит Ragdoll: есть экземпляр в состоянии Active
+        // (спецификация Ragdoll v1.2 § 16.4).
+        bool ragdollOwnsPose(scene::Scene& host)
+        {
+            ragdoll::IRagdollPlugin* plugin = host.plugin();
+            if (plugin == nullptr)
+                return false;
+
+            ragdoll::RagdollManager& manager = plugin->manager();
+            for (size_t index = 0; index < manager.instanceCount(); ++index)
+            {
+                const ragdoll::RagdollInstance* instance = manager.instanceAt(index);
+                if (instance != nullptr && instance->state() == ragdoll::InstanceState::Active)
+                    return true;
+            }
+            return false;
+        }
+#else
+        bool ragdollOwnsPose(scene::Scene&) { return false; }
+#endif
 
         // Дерево костей read-only и складываемое (GUI § 11.3): узел с
         // стрелкой, раскрыт по умолчанию; лист без стрелки. Отступ по
@@ -39,7 +70,7 @@ namespace app
         // лишь когда узел открыт (контракт ImGui, imgui.h «Widgets: Trees» —
         // «returns true when the node is open, in which case you need to
         // also call TreePop()»); TreePop для закрытого узла сделал бы PopID
-        // без пара — underflow IDStack и ассерт «Calling PopID() too many
+        // без пары — underflow IDStack и ассерт «Calling PopID() too many
         // times» при сворачивании узла.
         void drawBoneTree(const skel::Bone& bone)
         {
@@ -58,32 +89,40 @@ namespace app
         }
     } // namespace
 
-    AnimationPanel::AnimationPanel(scene::Scene& host)
-        : host_(host)
+    AnimationPanel::AnimationPanel(scene::Scene& host, const std::string& dataDirectory)
+        : host_(host), dataDirectory_(dataDirectory)
     {
+        // Список файлов готов к первому кадру: скелет загружается только здесь.
+        scanSkeletonFiles(host);
     }
 
-    void AnimationPanel::resetForNewSkeleton(scene::Scene& host)
+    void AnimationPanel::syncGeneration(scene::Scene& host)
     {
-        ui_.skeletonFiles.clear();
-        ui_.skeletonChoice = 0;
-        ui_.clipFiles.clear();
-        ui_.clipFileChoice = 0;
-        ui_.clips.clear();
-        ui_.clipChoice = 0;
+        if (ui_.seenGeneration == host.skeletonGeneration())
+            return;
+
+        // Скелет загружен или заменён вне панели: список файлов — каталог
+        // нового скелета, отсчёты скорости — заново (GUI § 11.3.3).
+        ui_.seenGeneration = host.skeletonGeneration();
         ui_.haveVelocity = false;
         ui_.haveLastRoot = false;
-        ui_.statusLine = "Скелет изменён: клипы и выбор сброшены";
-        ui_.seenGeneration = host.skeletonGeneration();
+        scanSkeletonFiles(host);
+        ui_.statusLine = host.skeletonCount() > 0
+                             ? "Скелет изменён: " + basename(host.skeletonPath())
+                             : std::string("Скелет не загружен");
     }
 
     void AnimationPanel::scanSkeletonFiles(scene::Scene& host)
     {
         ui_.skeletonFiles.clear();
 
-        // Каталог текущего файла скелета (§ 11.3.1).
-        const std::filesystem::path current(host.skeletonPath());
-        const std::filesystem::path directory = current.parent_path();
+        // Каталог текущего файла скелета (§ 11.3.1); пока скелет не загружен —
+        // каталог данных приложения.
+        const std::string current = host.skeletonPath();
+        const std::filesystem::path directory =
+            !current.empty() ? std::filesystem::path(current).parent_path()
+            : std::filesystem::path(dataDirectory_.empty() ? "." : dataDirectory_);
+        ui_.skeletonDirectory = directory.string();
 
         std::error_code ec;
         if (std::filesystem::is_directory(directory, ec))
@@ -96,14 +135,46 @@ namespace app
         }
         std::sort(ui_.skeletonFiles.begin(), ui_.skeletonFiles.end());
 
-        // Текущий файл всегда в списке.
-        if (std::find(ui_.skeletonFiles.begin(), ui_.skeletonFiles.end(),
-                      host.skeletonPath()) == ui_.skeletonFiles.end())
-            ui_.skeletonFiles.push_back(host.skeletonPath());
+        // Выбор в списке: текущий файл скелета; до первой загрузки — skeleton.xml,
+        // а если его нет — первый в списке.
+        ui_.skeletonChoice = 0;
+        for (int index = 0; index < static_cast<int>(ui_.skeletonFiles.size()); ++index)
+        {
+            const bool isCurrent = !current.empty() && samePath(ui_.skeletonFiles[index], current);
+            const bool isDefault = current.empty()
+                                && basename(ui_.skeletonFiles[index]) == kDefaultSkeletonFile;
+            if (isCurrent || isDefault)
+            {
+                ui_.skeletonChoice = index;
+                break;
+            }
+        }
+    }
 
-        if (ui_.skeletonChoice >= static_cast<int>(ui_.skeletonFiles.size()))
-            ui_.skeletonChoice = ui_.skeletonFiles.empty() ? 0
-                                                           : static_cast<int>(ui_.skeletonFiles.size()) - 1;
+    bool AnimationPanel::loadSkeletonFile(scene::Scene& host, const std::string& path)
+    {
+        const bool sameFile = samePath(path, host.skeletonPath());
+
+        // Замену выполняет хост (GUI § 11.3.2): при ошибке сцена остаётся прежней.
+        std::string error;
+        if (!host.loadSkeleton(path, &error))
+        {
+            ui_.statusLine = error.empty() ? "Скелет не загружен: " + path : error;
+            return false;
+        }
+
+        // Поколение уже новое: syncGeneration не должен затирать строку статуса.
+        ui_.seenGeneration = host.skeletonGeneration();
+        ui_.haveVelocity = false;
+        ui_.haveLastRoot = false;
+        scanSkeletonFiles(host);
+
+        const skel::Skeleton* skeleton = host.skeleton(0);
+        ui_.statusLine = std::string(sameFile ? "Скелет перезагружен: " : "Скелет загружен: ")
+                       + basename(host.skeletonPath())
+                       + " · костей: "
+                       + std::to_string(skeleton != nullptr ? skeleton->bones.size() : 0u);
+        return true;
     }
 
     void AnimationPanel::prepare(scene::Scene& host)
@@ -115,20 +186,13 @@ namespace app
         lastPrepare_ = now;
         haveLastPrepare_ = true;
 
-        // Смена поколения скелета: сброс клипов и выбора (GUI § 11.3.3).
-        if (ui_.seenGeneration != host.skeletonGeneration())
-            resetForNewSkeleton(host);
+        syncGeneration(host);
 
+        // Тик источника позы — до физического шага кадра (GUI § 11.7). Пока поза
+        // принадлежит Ragdoll, источник не вызывается (§ 16.4 v1.2). В шаблоне
+        // update() позу не меняет (TODO анимации).
         anim::AnimationSource* source = host.animationSource();
-        bool ragdollActive = false;
-#if defined(SCENE3D_BUILD_RAGDOLL)
-        if (ragdoll::IRagdollPlugin* plugin = host.plugin())
-            ragdollActive = plugin->manager().activeCount() > 0;
-#endif
-
-        // Тик плеера до физического шага (GUI § 11.7): пока поза принадлежит
-        // Ragdoll, проигрывание остановлено (§ 16.4 v1.2).
-        if (source != nullptr && source->player().playing() && !ragdollActive)
+        if (source != nullptr && source->player().playing() && !ragdollOwnsPose(host))
             source->update(frameDt);
 
         updateVelocity(host, frameDt);
@@ -136,84 +200,54 @@ namespace app
 
     void AnimationPanel::updateVelocity(scene::Scene& host, double frameDt)
     {
-        bool ragdollActive = false;
-#if defined(SCENE3D_BUILD_RAGDOLL)
-        if (ragdoll::IRagdollPlugin* plugin = host.plugin())
-            ragdollActive = plugin->manager().activeCount() > 0;
-#endif
+        ui_.haveVelocity = false;
 
-        // Режим Ragdoll: конечная разность позиции корневого тела из
-        // снимка отладки (GUI § 11.6; linearVelocities — требование v1.3).
-        if (ragdollActive && ragdollPanel_ != nullptr)
+        // Режим скелета (анимации): поза в шаблоне неподвижна — скорость не определена.
+        if (!ragdollOwnsPose(host))
         {
-            const std::size_t rootBody =
-                ragdollPanel_->rootBodyId(ragdollPanel_->profile());
-            const osg::Vec3d* rootPosition = nullptr;
+            ui_.haveLastRoot = false;
+            return;
+        }
+
+#if defined(SCENE3D_BUILD_RAGDOLL)
+        // Режим Ragdoll: конечная разность положения корневого тела первого
+        // активного экземпляра между соседними снимками (GUI § 11.6). Тело — по
+        // профилю экземпляра; снимок собирает панель Ragdoll один раз за кадр.
+        ragdoll::IRagdollPlugin* plugin = host.plugin();
+        if (plugin == nullptr || ragdollPanel_ == nullptr)
+            return;
+
+        ragdoll::RagdollManager& manager = plugin->manager();
+        for (size_t index = 0; index < manager.instanceCount(); ++index)
+        {
+            const ragdoll::RagdollInstance* instance = manager.instanceAt(index);
+            if (instance == nullptr || instance->state() != ragdoll::InstanceState::Active)
+                continue;
+
+            const ragdoll::RagdollHandle handle = instance->handle();
+            const ragdoll::RagdollBodyId rootBody =
+                static_cast<ragdoll::RagdollBodyId>(RagdollPanel::rootBodyId(instance->profile()));
             for (const ragdoll::DebugBody& body : ragdollPanel_->debugData().bodies)
             {
-                if (body.body == rootBody &&
-                    body.state == ragdoll::InstanceState::Active)
-                {
-                    rootPosition = &body.transform.position;
-                    break;
-                }
-            }
-            if (rootPosition != nullptr)
-            {
+                if (body.instance != handle || body.body != rootBody)
+                    continue;
+
+                const osg::Vec3d& position = body.transform.position;
                 if (ui_.haveLastRoot && frameDt > 0.0)
                 {
-                    ui_.velocity = (*rootPosition - ui_.lastRootPosition)
-                                 * (1.0 / frameDt);
+                    ui_.velocity = (position - ui_.lastRootPosition) * (1.0 / frameDt);
                     ui_.haveVelocity = true;
                 }
-                ui_.lastRootPosition = *rootPosition;
+                ui_.lastRootPosition = position;
                 ui_.haveLastRoot = true;
+                break;
             }
-            return;
+            break;
         }
-
-        // Режим анимации.
-        anim::AnimationSource* source = host.animationSource();
-        if (source == nullptr)
-            return;
-
-#if defined(SCENE3D_BUILD_RAGDOLL)
-        // Реальная скорость адаптера: профиль привязан и есть два отсчёта.
-        if (ragdollPanel_ != nullptr && ragdollPanel_->hasProfile())
-        {
-            ragdoll::SkeletonAdapter* adapter = host.skeletonAdapter(0);
-            ragdoll::SkeletonMotion motion;
-            const std::size_t rootBody =
-                ragdollPanel_->rootBodyId(ragdollPanel_->profile());
-            if (adapter != nullptr && adapter->readMotion(motion) &&
-                rootBody < motion.linear.size())
-            {
-                ui_.velocity = motion.linear[rootBody];
-                ui_.haveVelocity = true;
-                return;
-            }
-        }
+#else
+        (void)host;
+        (void)frameDt;
 #endif
-
-        // Запасное значение: конечная разность позы корневого кости плеера.
-        anim::AnimationPlayer& player = source->player();
-        if (player.clip() != nullptr)
-        {
-            std::vector<anim::BonePose> poses;
-            player.evaluate(player.time(), poses);
-            const std::size_t rootBone = player.rootBoneIndex();
-            if (rootBone < poses.size())
-            {
-                if (ui_.haveLastRoot && frameDt > 0.0)
-                {
-                    ui_.velocity = (poses[rootBone].position - ui_.lastRootPosition)
-                                 * (1.0 / frameDt);
-                    ui_.haveVelocity = true;
-                }
-                ui_.lastRootPosition = poses[rootBone].position;
-                ui_.haveLastRoot = true;
-            }
-        }
     }
 
     void AnimationPanel::drawSections(scene::Scene& host)
@@ -221,7 +255,7 @@ namespace app
         if (ImGui::CollapsingHeader("Скелет", ImGuiTreeNodeFlags_DefaultOpen))
             drawSkeletonSection(host);
         if (ImGui::CollapsingHeader("Анимации", ImGuiTreeNodeFlags_DefaultOpen))
-            drawClipsSection(host);
+            drawClipsSection();
         if (ImGui::CollapsingHeader("Проигрывание", ImGuiTreeNodeFlags_DefaultOpen))
             drawPlaybackSection(host);
         if (ImGui::CollapsingHeader("Поза и скорость", ImGuiTreeNodeFlags_DefaultOpen))
@@ -231,31 +265,28 @@ namespace app
     void AnimationPanel::drawSkeletonSection(scene::Scene& host)
     {
         skel::Skeleton* skeleton = host.skeleton(0);
+        const bool ragdollActive = ragdollOwnsPose(host);
+
         if (skeleton == nullptr)
         {
+            // Сцена пуста: скелет загружается только здесь — подсистемой анимации.
             ImGui::TextDisabled("Скелет не загружен");
-            return;
+        }
+        else
+        {
+            ImGui::Text("%s · костей: %zu",
+                        basename(host.skeletonPath()).c_str(), skeleton->bones.size());
         }
 
-        bool ragdollActive = false;
-#if defined(SCENE3D_BUILD_RAGDOLL)
-        if (ragdoll::IRagdollPlugin* plugin = host.plugin())
-            ragdollActive = plugin->manager().activeCount() > 0;
-#endif
-
-        ImGui::Text("%s · костей: %zu",
-                    basename(host.skeletonPath()).c_str(), skeleton->bones.size());
-
-        // Список файлов скелета; пересканируется после каждой загрузки (§ 11.3.1).
-        if (ui_.skeletonFiles.empty())
-            scanSkeletonFiles(host);
-
+        // Список файлов скелета: каталог текущего файла (§ 11.3.1), пересканируется
+        // после каждой загрузки — каталог может измениться вместе с файлом.
         // Имя в именованную строку: c_str() временного std::string повисает
         // сразу после выражения, а BeginCombo читает превью весь кадр.
         const std::string previewName =
             ui_.skeletonChoice < static_cast<int>(ui_.skeletonFiles.size())
                 ? basename(ui_.skeletonFiles[ui_.skeletonChoice])
                 : std::string("-");
+        ImGui::BeginDisabled(ragdollActive || ui_.skeletonFiles.empty());
         if (ImGui::BeginCombo("##skeleton", previewName.c_str()))
         {
             for (int index = 0; index < static_cast<int>(ui_.skeletonFiles.size()); ++index)
@@ -266,31 +297,41 @@ namespace app
             }
             ImGui::EndCombo();
         }
+        ImGui::EndDisabled();
 
-        // Загрузка и перезагрузка: поза принадлежит Ragdoll — выключены (§ 16.4).
-        ImGui::BeginDisabled(ragdollActive || ui_.skeletonFiles.empty());
-        if (ImGui::Button("Загрузить скелет..."))
+        if (ui_.skeletonFiles.empty())
         {
-            std::string error;
-            if (host.loadSkeleton(ui_.skeletonFiles[ui_.skeletonChoice], &error))
-                ui_.statusLine = "Скелет загружен: "
-                               + basename(ui_.skeletonFiles[ui_.skeletonChoice]);
-            else
-                ui_.statusLine = error.empty() ? "Скелет не загружен" : error;
+            ImGui::TextDisabled("В каталоге %s нет файлов *.xml",
+                                ui_.skeletonDirectory.c_str());
+            if (ImGui::Button("Обновить список"))
+            {
+                scanSkeletonFiles(host);
+                ui_.statusLine = "Скелет не загружен";
+            }
+            return;
         }
+
+        // Поза принадлежит Ragdoll — загрузка и смена скелета выключены (§ 16.4 v1.2):
+        // замена скелета уничтожила бы живой экземпляр.
+        ImGui::BeginDisabled(ragdollActive);
+        if (ImGui::Button("Загрузить скелет..."))
+            loadSkeletonFile(host, ui_.skeletonFiles[ui_.skeletonChoice]);
         ImGui::EndDisabled();
         ImGui::SameLine();
 
-        ImGui::BeginDisabled(ragdollActive);
+        ImGui::BeginDisabled(ragdollActive || skeleton == nullptr);
         if (ImGui::Button("Перезагрузить"))
-        {
-            std::string error;
-            if (host.loadSkeleton(host.skeletonPath(), &error))
-                ui_.statusLine = "Скелет перезагружен";
-            else
-                ui_.statusLine = error.empty() ? "Скелет не загружен" : error;
-        }
+            loadSkeletonFile(host, host.skeletonPath());
         ImGui::EndDisabled();
+        ImGui::SameLine();
+
+        // Список пересканируется по требованию (файлы добавлены в каталог).
+        if (ImGui::Button("Обновить список"))
+        {
+            scanSkeletonFiles(host);
+            ui_.statusLine = "Файлов скелета в каталоге: "
+                           + std::to_string(ui_.skeletonFiles.size());
+        }
         ImGui::SameLine();
 
         anim::AnimationSource* source = host.animationSource();
@@ -305,138 +346,37 @@ namespace app
         if (!ui_.statusLine.empty())
             ImGui::TextDisabled("%s", ui_.statusLine.c_str());
 
-        ImGui::TextDisabled("Дерево костей:");
-        drawBoneTree(skeleton->skeleton);
+        if (skeleton != nullptr)
+        {
+            ImGui::TextDisabled("Дерево костей:");
+            drawBoneTree(skeleton->skeleton);
+        }
     }
 
-    void AnimationPanel::drawClipsSection(scene::Scene& host)
+    void AnimationPanel::drawClipsSection()
     {
-        // Список файлов клипов: сканируется по требованию (§ 11.4).
-        if (ui_.clipFiles.empty())
-        {
-            std::string error;
-            anim::scanAnimationDirectory(kAnimationsDir, ui_.clipFiles, error);
-            if (ui_.clipFiles.empty() && !error.empty())
-                ui_.statusLine = error;
-        }
-
-        const std::string previewName =
-            ui_.clipFileChoice < static_cast<int>(ui_.clipFiles.size())
-                ? basename(ui_.clipFiles[ui_.clipFileChoice])
-                : std::string("-");
-        if (ImGui::BeginCombo("##clipFile", previewName.c_str()))
-        {
-            for (int index = 0; index < static_cast<int>(ui_.clipFiles.size()); ++index)
-            {
-                const bool selected = ui_.clipFileChoice == index;
-                if (ImGui::Selectable(basename(ui_.clipFiles[index]).c_str(), selected))
-                    ui_.clipFileChoice = index;
-            }
-            ImGui::EndCombo();
-        }
-
-        ImGui::BeginDisabled(ui_.clipFiles.empty());
-        if (ImGui::Button("Загрузить анимации..."))
-        {
-            skel::Skeleton* skeleton = host.skeleton(0);
-            anim::AnimationClip clip;
-            std::string error;
-            if (skeleton == nullptr)
-            {
-                ui_.statusLine = "Скелет не загружен";
-            }
-            else if (anim::loadAnimationClip(ui_.clipFiles[ui_.clipFileChoice],
-                                             *skeleton, clip, error))
-            {
-                ui_.clips.push_back(std::move(clip));
-                ui_.clipChoice = static_cast<int>(ui_.clips.size()) - 1;
-                ui_.statusLine = "Клип загружен: " + clip.name;
-            }
-            else
-            {
-                ui_.statusLine = error;
-            }
-        }
+        // Заглушка шаблона: загрузчик клипов не реализован (Animation § 2.4, § 4.2);
+        // компоновка секции зафиксирована.
+        ImGui::BeginDisabled(true);
+        ImGui::Button("Загрузить анимации...");
         ImGui::EndDisabled();
-
-        // Список загруженных клипов: имя, длительность, fps.
-        if (ui_.clips.empty())
-        {
-            ImGui::TextDisabled("Клипов нет. Нажмите «Загрузить анимации...»");
-        }
-        else
-        {
-            for (int index = 0; index < static_cast<int>(ui_.clips.size()); ++index)
-            {
-                const anim::AnimationClip& clip = ui_.clips[index];
-                char label[128];
-                std::snprintf(label, sizeof(label), "%s  %.2f с  %d fps##%s",
-                              clip.name.c_str(), clip.duration, clip.fps, clip.name.c_str());
-                const bool selected = ui_.clipChoice == index;
-                if (ImGui::Selectable(label, selected))
-                    ui_.clipChoice = index;
-            }
-            if (ui_.clipChoice >= static_cast<int>(ui_.clips.size()))
-                ui_.clipChoice = static_cast<int>(ui_.clips.size()) - 1;
-
-            ImGui::BeginDisabled(ui_.clips.empty());
-            if (ImGui::Button("Удалить выбранную"))
-            {
-                ui_.clips.erase(ui_.clips.begin() + ui_.clipChoice);
-                if (ui_.clipChoice >= static_cast<int>(ui_.clips.size()))
-                    ui_.clipChoice = static_cast<int>(ui_.clips.size()) - 1;
-                ui_.statusLine = "Клип удалён";
-            }
-            ImGui::EndDisabled();
-        }
-
-        if (!ui_.statusLine.empty())
-            ImGui::TextDisabled("%s", ui_.statusLine.c_str());
+        ImGui::TextDisabled("Не реализовано: плагин анимации собран как шаблон.");
     }
 
     void AnimationPanel::drawPlaybackSection(scene::Scene& host)
     {
         anim::AnimationSource* source = host.animationSource();
-        const bool available = source != nullptr && source->player().clip() != nullptr;
-        bool ragdollActive = false;
-#if defined(SCENE3D_BUILD_RAGDOLL)
-        if (ragdoll::IRagdollPlugin* plugin = host.plugin())
-            ragdollActive = plugin->manager().activeCount() > 0;
-#endif
-        // Поза принадлежит Ragdoll — проигрывание выключено (GUI § 11.5).
-        const bool disabled = !available || ragdollActive;
 
-        ImGui::BeginDisabled(disabled);
-        {
-            if (source != nullptr)
-            {
-                if (ImGui::Button("Пуск"))
-                    source->player().play();
-                ImGui::SameLine();
-                if (ImGui::Button("Пауза"))
-                    source->player().pause();
-                ImGui::SameLine();
-                if (ImGui::Button("Стоп"))
-                {
-                    source->player().stop();
-                    source->applyAt(0.0);
-                }
-            }
-        }
+        // Транспорт плеера — заглушка: клипов нет (загрузчик не реализован),
+        // пускать нечего. Время и длительность — реальные значения плеера.
+        ImGui::BeginDisabled(true);
+        ImGui::Button("Пуск");
+        ImGui::SameLine();
+        ImGui::Button("Пауза");
+        ImGui::SameLine();
+        ImGui::Button("Стоп");
         ImGui::EndDisabled();
 
-        const double speedMin = 0.25;
-        const double speedMax = 4.0;
-        ImGui::BeginDisabled(disabled);
-        if (ImGui::DragScalar("Скорость", ImGuiDataType_Double, &ui_.speed,
-                              0.05, &speedMin, &speedMax, "%.2f ×"))
-        {
-            if (source != nullptr)
-                source->player().setSpeed(ui_.speed);
-        }
-        ImGui::EndDisabled();
-
-        // Таймлайн: scrub задаёт время (§ 11.5).
         double time = 0.0;
         double duration = 0.0;
         if (source != nullptr)
@@ -444,40 +384,37 @@ namespace app
             time = source->player().time();
             duration = source->player().duration();
         }
+
+        // Таймлайн (§ 11.5): показывает время плеера, перетаскивание выключено.
+        double shown = time;
         const double timeMin = 0.0;
-        ImGui::BeginDisabled(disabled || duration <= 0.0);
-        if (source != nullptr &&
-            ImGui::SliderScalar("##timeline", ImGuiDataType_Double, &time,
-                                &timeMin, &duration, "%.2f с"))
-        {
-            source->player().seek(time);
-        }
+        ImGui::BeginDisabled(true);
+        if (duration > 0.0)
+            ImGui::SliderScalar("##timeline", ImGuiDataType_Double, &shown,
+                                &timeMin, &duration, "%.2f с");
         ImGui::EndDisabled();
         ImGui::Text("Время: %.2f / %.2f с", time, duration);
+        ImGui::TextDisabled("Не реализовано: плагин анимации собран как шаблон.");
 
-        ImGui::BeginDisabled(disabled);
-        if (ImGui::Checkbox("Зациклить", &ui_.loop))
-        {
-            if (source != nullptr)
-                source->player().setLoop(ui_.loop);
-        }
-        ImGui::EndDisabled();
-
-        // Запустить Ragdoll: стоп анимации и симуляция из текущей позы
-        // (GUI § 11.5; публичного API плагина достаточно).
+        // Запустить Ragdoll: симуляция из текущей позы скелета (GUI § 11.5;
+        // публичного API плагина достаточно) — переход к плагину Ragdoll, работает.
 #if defined(SCENE3D_BUILD_RAGDOLL)
-        // plugin вне условия: нужен внутри обработчика кнопки.
         ragdoll::IRagdollPlugin* plugin = host.plugin();
-        bool canStart = plugin != nullptr && !ragdollActive
-                     && ragdollPanel_ != nullptr && ragdollPanel_->hasProfile();
+        ragdoll::SkeletonAdapter* adapter = host.skeletonAdapter(0);
+        const bool ragdollActive = ragdollOwnsPose(host);
+        const bool canStart = plugin != nullptr && adapter != nullptr && !ragdollActive
+                              && ragdollPanel_ != nullptr && ragdollPanel_->hasProfile();
 
         ImGui::BeginDisabled(!canStart);
         if (ImGui::Button("Запустить Ragdoll"))
         {
-            source->player().pause();
+            // Запись поз источником останавливается (§ 16.4 v1.2).
+            if (source != nullptr)
+                source->player().pause();
+
             ragdoll::RagdollManager& manager = plugin->manager();
             const ragdoll::RagdollHandle handle =
-                manager.create(ragdollPanel_->profile(), *host.skeletonAdapter(0));
+                manager.create(ragdollPanel_->profile(), *adapter);
             if (!handle.isValid())
                 ui_.statusLine = manager.lastError();
             else if (!manager.activate(handle, nullptr))
@@ -490,8 +427,18 @@ namespace app
             }
         }
         ImGui::EndDisabled();
-        if (!canStart)
-            ImGui::TextDisabled("Нет плагина, есть экземпляр Active или профиль не загружен");
+
+        const char* hint = nullptr;
+        if (plugin == nullptr)
+            hint = "Плагин Ragdoll не инициализирован";
+        else if (adapter == nullptr)
+            hint = "Сначала загрузите скелет";
+        else if (ragdollActive)
+            hint = "Поза принадлежит Ragdoll";
+        else if (ragdollPanel_ == nullptr || !ragdollPanel_->hasProfile())
+            hint = "Загрузите профиль на вкладке Ragdoll";
+        if (hint != nullptr)
+            ImGui::TextDisabled("%s", hint);
 #else
         ImGui::BeginDisabled(true);
         ImGui::Button("Запустить Ragdoll");
@@ -505,13 +452,10 @@ namespace app
 
     void AnimationPanel::drawPoseSection(scene::Scene& host)
     {
-        bool ragdollActive = false;
-#if defined(SCENE3D_BUILD_RAGDOLL)
-        if (ragdoll::IRagdollPlugin* plugin = host.plugin())
-            ragdollActive = plugin->manager().activeCount() > 0;
-#endif
+        const bool ragdollActive = ragdollOwnsPose(host);
 
-        // Индикатор управления позой (§ 11.6).
+        // Индикатор управления позой (§ 11.6): нет Active — позой управляет
+        // источник позы (анимация).
         if (ragdollActive)
             ImGui::TextColored(ImColor(70.0f / 255.0f, 120.0f / 255.0f, 1.0f),
                                "Управление позой:  Ragdoll");
@@ -519,7 +463,7 @@ namespace app
             ImGui::TextColored(ImColor(0.0f, 158.0f / 255.0f, 47.0f / 255.0f),
                                "Управление позой:  Анимация");
 
-        // Линейная скорость корневого тела (м/с, со знаком).
+        // Линейная скорость корневого тела (м/с, со знаком) — в режиме Ragdoll.
         if (ui_.haveVelocity)
         {
             ImGui::Text("Линейная скорость (корневое тело):  "
@@ -530,6 +474,8 @@ namespace app
         {
             ImGui::TextDisabled("Линейная скорость:  —");
         }
+        if (!ragdollActive)
+            ImGui::TextDisabled("Скорость показывается в режиме Ragdoll.");
     }
 
 #if defined(SCENE3D_GUI_TESTS)

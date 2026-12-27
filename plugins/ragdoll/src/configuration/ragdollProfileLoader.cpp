@@ -584,11 +584,15 @@ namespace ragdoll
                     body.centerOfMass = body.collider.position;
                 }
 
-                // Мировое преобразование рамки тела в bind pose (§ 13.3):
-                // q_world_body = inverse(boneToBody) * q_world_bone.
+                // Мировое преобразование рамки тела в bind pose (§ 10.4, § 13.3):
+                // q_world_body = boneToBody^-1 * q_world_bone --- в записи osgMath,
+                // где применяется сначала левый сомножитель: сначала обратная рамка тела,
+                // затем ориентация кости. То же значение даёт SkeletonAdapter::readPose()
+                // для bind pose (см. bodyTransform в skeletonAdapter.cpp).
                 BodyTransform frame;
                 frame.position = driver.position;
-                frame.orientation = driver.orientation * body.boneToBody.conj();
+                frame.orientation = body.boneToBody.conj() * driver.orientation;
+                osg::normalize(frame.orientation);
                 profile.bindPose.push_back(frame);
             }
 

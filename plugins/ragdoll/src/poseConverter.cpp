@@ -73,6 +73,34 @@ namespace ragdoll
         return bend == HingeBend::Forward ? unit(parent ^ f) : unit(f ^ parent);
     }
 
+    bool PoseConverter::jointFrame(const AnatomicalAxes& axes, JointFrame& frame)
+    {
+        const osg::Vec3d twist = unit(axes.segment);
+        osg::Vec3d flexion = unit(axes.flexion);
+        const osg::Vec3d lateral = unit(axes.lateral);
+        if (twist.length2() < 0.5 || flexion.length2() < 0.5 || lateral.length2() < 0.5)
+            return false;
+
+        // Ось сгибания перпендикулярна сегменту; на случай неточности входных
+        // данных ортогонализуется, после чего тройка дополняется до правой.
+        flexion = unit(flexion - twist * (flexion * twist));
+        if (flexion.length2() < 0.5)
+            return false;
+
+        // Положительное вращение вокруг оси Z = X × Y переводит X (сегмент) в Y,
+        // поэтому знак оси отведения — это знак его проекции на вторую ось качания.
+        const double alongLateral = lateral * (twist ^ flexion);
+        const double alongFlexion = lateral * flexion;
+        if (std::abs(alongLateral) < std::abs(alongFlexion))
+            return false;
+
+        frame.twistAxis = twist;
+        frame.flexionAxis = flexion;
+        frame.lateralAxis = twist ^ flexion;
+        frame.lateralSign = alongLateral >= 0.0 ? 1 : -1;
+        return true;
+    }
+
     osg::Quatd PoseConverter::bodyOrientation(BodyFrame frame, const osg::Vec3d& segmentDirection,
                                               const osg::Vec3d& forward, const osg::Vec3d& up)
     {

@@ -15,6 +15,11 @@ namespace ragdoll
             error = "JoltWorldBuilder::setup: world limits must be positive";
             return false;
         }
+        if (parameters.velocityIterations <= 0 || parameters.positionIterations <= 0)
+        {
+            error = "JoltWorldBuilder::setup: the number of solver iterations must be positive";
+            return false;
+        }
         const uint64_t bodies = uint64_t(parameters.maxRigidBodies) + uint64_t(parameters.maxStaticBodies);
         if (bodies > uint64_t(JPH::BodyID::cMaxBodyIndex) + 1u)
         {
@@ -27,6 +32,13 @@ namespace ragdoll
         physicsSystem.Init(JPH::uint(bodies), 0, JPH::uint(parameters.maxBodyPairs),
                            JPH::uint(parameters.maxContactConstraints), layers.broadPhase,
                            layers.objectVsBroadPhase, layers.objectVsObject);
+
+        // Параметры устойчивости решателя (ТЗ § 4.1): итерации за подшаг, остальные
+        // настройки движка --- по умолчанию.
+        JPH::PhysicsSettings settings = physicsSystem.GetPhysicsSettings();
+        settings.mNumVelocitySteps = JPH::uint(parameters.velocityIterations);
+        settings.mNumPositionSteps = JPH::uint(parameters.positionIterations);
+        physicsSystem.SetPhysicsSettings(settings);
         return true;
     }
 } // namespace ragdoll

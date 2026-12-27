@@ -7,6 +7,7 @@ project(scene3d LANGUAGES C CXX)
 option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
 option(SCENE3D_BUILD_RAGDOLL "Build the ragdoll plugin targets (ragdoll_core, ragdoll_plugin, ragdoll_tests)" ON)
 option(SCENE3D_BUILD_ANIMATION "Build the animation subsystem (animation_core) and the Animation editor tab" ON)
+option(SCENE3D_CTEST_LOAD_TESTS "Register ragdoll_load_tests (500 instances, Release only) in CTest; run manually otherwise" OFF)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
 # the relative path "../skeleton.xml" works when started from VSCode or by
@@ -158,13 +159,16 @@ endif()
 
 # --- Подсистема анимации -------------------------------------------------------
 # plugins/animation — источник позы скелета (спецификация —
-# docs/Animation_Plugin_v1.0.md). Статическая библиотека animation_core:
-# загрузчик клипов, плеер и источник позы; не зависит от ImGui, OpenGL и
-# Jolt. AnimationSource принимает SkeletonAdapter плагина Ragdoll, поэтому
-# подключается к сцене только вместе с ним (SCENE3D_BUILD_ANIMATION=OFF или
-# SCENE3D_BUILD_RAGDOLL=OFF — вкладка Animation рисуется заглушкой).
+# docs/Animation_Plugin_v1.0.md). Шаблон подсистемы: статическая библиотека
+# animation_core с открытыми заголовками; реализована только загрузка скелета
+# (anim::loadSkeleton), остальное — заглушки с TODO. Не зависит от ImGui,
+# OpenGL и Jolt. AnimationSource принимает SkeletonAdapter плагина Ragdoll,
+# поэтому хост создаёт источник только вместе с ним. Загрузить скелет в
+# приложение может только эта подсистема: при SCENE3D_BUILD_ANIMATION=OFF
+# сцена остаётся пустой (вкладка Animation рисуется заглушкой).
 if(SCENE3D_BUILD_ANIMATION)
     add_library(animation_core STATIC
+        plugins/animation/src/animationSkeleton.cpp
         plugins/animation/src/animationLoader.cpp
         plugins/animation/src/animationPlayer.cpp
         plugins/animation/src/animationSource.cpp
@@ -285,6 +289,7 @@ if(SCENE3D_BUILD_TESTS)
             plugins/ragdoll/tests/testSkeletonAdapter.cpp
             plugins/ragdoll/tests/testProfileLoader.cpp
             plugins/ragdoll/tests/testPhysicsBackend.cpp
+            plugins/ragdoll/tests/testConstraintFactory.cpp
         )
 
         # Jolt подключается к тестам напрямую: их часть компилирует внутренний
@@ -303,18 +308,38 @@ if(SCENE3D_BUILD_TESTS)
         add_test(NAME ragdoll_tests COMMAND ragdoll_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml"
             "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml")
+
+        # Нагрузочные тесты (спецификация § 21.4): 1, 10, 50, 100, 250 и 500
+        # экземпляров. Отдельный исполняемый файл, в обязательный прогон CTest не
+        # входит; в CTest включается опцией SCENE3D_CTEST_LOAD_TESTS (Release).
+        add_executable(ragdoll_load_tests
+            plugins/ragdoll/tests/testMain.cpp
+            plugins/ragdoll/tests/testLoad.cpp
+            plugins/ragdoll/tests/processMemory.cpp
+        )
+
+        target_link_libraries(ragdoll_load_tests PRIVATE ragdoll_plugin GTest::gtest)
+
+        if(MSVC)
+            target_compile_options(ragdoll_load_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+        endif()
+
+        if(SCENE3D_CTEST_LOAD_TESTS)
+            add_test(NAME ragdoll_load_tests COMMAND ragdoll_load_tests
+                "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml"
+                "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml")
+        endif()
     endif()
 
     if(SCENE3D_BUILD_ANIMATION)
-        # Тесты подсистемы анимации (спецификация Animation v1.0 § 6.6):
-        # загрузчик клипов, плеер и источник позы. Шпион-адаптер (testUtils.h)
-        # построен на заголовочном интерфейсе плагина Ragdoll — линковка
-        # ragdoll_core не требуется.
+        # Тесты шаблона подсистемы анимации (спецификация Animation v1.0 § 2.4,
+        # § 6): заглушки загрузчика, транспорт плеера, bind-поза и возврат в неё.
+        # Шпион-адаптер (testUtils.h) построен на заголовочном интерфейсе плагина
+        # Ragdoll --- линковка ragdoll_core не требуется.
         add_executable(animation_tests
             plugins/animation/tests/testMain.cpp
-            plugins/animation/tests/testAnimationLoader.cpp
-            plugins/animation/tests/testAnimationPlayer.cpp
-            plugins/animation/tests/testAnimationSource.cpp
+            plugins/animation/tests/testAnimationSkeleton.cpp
+            plugins/animation/tests/testAnimationTemplate.cpp
         )
 
         target_link_libraries(animation_tests PRIVATE animation_core GTest::gtest)

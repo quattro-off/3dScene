@@ -236,3 +236,62 @@ TEST(PoseConverter, InterpolateBlendsPositionAndOrientation)
     const BodyTransform clamped = PoseConverter::interpolate(previous, current, 2.0);
     EXPECT_NEAR((clamped.position - current.position).length(), 0.0, 1e-12);
 }
+
+TEST(PoseConverter, JointFrameIsRightHandedAndSignsAbduction)
+{
+    // Бедро (s = −Y): рамка X = s, Y = ось сгибания (+Z), Z = X × Y (−X). Анатомическая
+    // ось отведения (+X) направлена против оси Z рамки: знак −1.
+    const Vec3d segment(0.0, -1.0, 0.0);
+    const ragdoll::AnatomicalAxes axes = PoseConverter::jointAxes(segment, forward, up);
+    ragdoll::JointFrame frame;
+    ASSERT_TRUE(PoseConverter::jointFrame(axes, frame));
+    EXPECT_NEAR((frame.twistAxis - segment).length(), 0.0, 1e-12);
+    EXPECT_NEAR((frame.flexionAxis - axes.flexion).length(), 0.0, 1e-12);
+    EXPECT_NEAR((frame.lateralAxis - (frame.twistAxis ^ frame.flexionAxis)).length(), 0.0, 1e-12);
+    EXPECT_EQ(frame.lateralSign, -1);
+
+    // Положительное отведение --- поворот вокруг оси Z рамки, взятой со знаком:
+    // конец сегмента уходит влево (к −Z).
+    const Vec3d moved = Quatd(0.3, frame.lateralAxis * double(frame.lateralSign)) * frame.twistAxis;
+    EXPECT_LT(moved[2], segment[2]);
+
+    // Позвоночник (s = +Y): ось отведения совпадает с осью Z рамки, знак +1.
+    const ragdoll::AnatomicalAxes spine = PoseConverter::jointAxes(up, forward, up);
+    ASSERT_TRUE(PoseConverter::jointFrame(spine, frame));
+    EXPECT_EQ(frame.lateralSign, 1);
+    const Vec3d bent = Quatd(0.3, frame.lateralAxis) * frame.twistAxis;
+    EXPECT_LT(bent[2], 0.0);        // влево
+}
+
+TEST(PoseConverter, JointFrameRejectsLateralAxisAlongFlexion)
+{
+    // Горизонтальный сегмент под 45 градусов вперёд и влево: ось отведения
+    // противоположна оси сгибания --- предел отведения нельзя задать на отдельной
+    // оси качания.
+    const Vec3d segment = normalized(Vec3d(1.0, 0.0, -1.0));
+    const ragdoll::AnatomicalAxes axes = PoseConverter::jointAxes(segment, forward, up);
+    ragdoll::JointFrame frame;
+    EXPECT_FALSE(PoseConverter::jointFrame(axes, frame));
+
+    // Неопределённые оси (нулевой сегмент).
+    EXPECT_FALSE(PoseConverter::jointFrame(PoseConverter::jointAxes(Vec3d(), forward, up), frame));
+}
+
+TEST_F(TypeVFixture, JointFramesOfProfileSixDofJointsAreDefined)
+{
+    // Для каждого соединения sixDof профиля typeV рамка ограничения определена, а ось
+    // отведения проецируется на вторую ось качания (§ 12.3).
+    size_t checked = 0;
+    for (const ragdoll::JointSettings& joint : profile.joints)
+    {
+        if (joint.type != ragdoll::JointType::SixDof) continue;
+        SCOPED_TRACE(joint.parent + " -> " + joint.child);
+        ragdoll::JointFrame frame;
+        ASSERT_TRUE(ragdoll::PoseConverter::jointFrame({joint.segment, joint.flexionAxis, joint.lateralAxis}, frame));
+        EXPECT_NEAR(frame.twistAxis.length(), 1.0, 1e-12);
+        EXPECT_NEAR(frame.lateralAxis.length(), 1.0, 1e-12);
+        EXPECT_GE(frame.lateralAxis * joint.lateralAxis * frame.lateralSign, 0.0);
+        ++checked;
+    }
+    EXPECT_EQ(checked, 9u);
+}

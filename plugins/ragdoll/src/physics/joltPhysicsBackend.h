@@ -61,8 +61,18 @@ namespace ragdoll
             int maxRigidBodies = 8192;       // 500 экземпляров по 16 тел (ТЗ § 12, п. 14)
             int maxStaticBodies = 1024;
             int maxConstraints = 16384;
-            int maxBodyPairs = 65536;
-            int maxContactConstraints = 20480;
+            int maxBodyPairs = 262144;                // пары тел широкого этапа за шаг: около 200 на лежащий экземпляр
+            int maxContactConstraints = 20480;         // контактные точки за подшаг: около 40 на лежащий экземпляр
+
+            // Итерации решателя ограничений за подшаг (PhysicsSettings движка; умолчания
+            // Jolt --- 10 и 2). Подобраны по падениям typeV на пол (спецификация § 22,
+            // ТЗ § 12, п. 7, п. 10) вместе с числом подшагов профиля (8): расхождение
+            // суставных точек до 4 мм, превышение пределов до 4 градусов в момент удара,
+            // тело успокаивается за 3--8 с. При умолчаниях Jolt и двух подшагах в покое
+            // на полу сохраняются расхождение до 1,5 см, превышение до 11 градусов и
+            // вращение кистей около 1,4 рад/с.
+            int velocityIterations = 15;
+            int positionIterations = 8;
         };
 
         // Инициализирует Jolt при создании первого backend в процессе: распределитель
@@ -137,6 +147,11 @@ namespace ragdoll
 
         // Текущие мировые преобразования рамок тел экземпляра (не интерполированные).
         void readInstancePose(RagdollHandle instance, SkeletonPose& pose) const;
+
+        // Суставные ограничения экземпляра в порядке соединений профиля; пусто, пока
+        // тела не созданы (для тестов и отладочной визуализации).
+        void readInstanceConstraints(RagdollHandle instance,
+                                     std::vector<JPH::Ref<JPH::Constraint>>& constraints) const;
 
         // Скорости тел: linear --- центров масс (м/с), angular --- мировые (рад/с).
         void readInstanceMotion(RagdollHandle instance, SkeletonMotion& motion) const;
@@ -256,11 +271,14 @@ namespace ragdoll
     public:
         JoltConstraintFactory() = delete;
 
-        // bodies --- тела экземпляра в порядке профиля. false --- какое-то из соединений
-        // создать не удалось, текст --- в error; созданные к этому моменту ограничения
-        // из системы снимаются.
+        // bodies --- тела экземпляра в порядке профиля, pose --- их мировые
+        // преобразования (рамки тел) в момент создания. Рамки ограничений строятся по
+        // анатомическим осям bind pose, перенесённым в текущее положение тел, поэтому
+        // нулевые углы ограничения соответствуют bind pose (§ 10.7). Ограничения
+        // попадают в систему все сразу; false --- какое-то из соединений создать не
+        // удалось, текст --- в error, в системе не остаётся ни одного ограничения.
         static bool create(JPH::PhysicsSystem& physicsSystem, const RagdollProfile& profile,
-                           const std::vector<JPH::BodyID>& bodies,
+                           const std::vector<JPH::BodyID>& bodies, const SkeletonPose& pose,
                            std::vector<JPH::Ref<JPH::Constraint>>& constraints, std::string& error);
     };
 

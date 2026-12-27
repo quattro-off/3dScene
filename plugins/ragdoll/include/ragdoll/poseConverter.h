@@ -27,10 +27,31 @@ namespace ragdoll
         osg::Vec3d lateral;
     };
 
+    // Ортонормированная рамка сустава sixDof (спецификация § 12.3) в осях bind pose:
+    // twistAxis — ось скручивания (вдоль сегмента), flexionAxis — ось сгибания,
+    // lateralAxis = twistAxis × flexionAxis — вторая ось качания. Ось отведения
+    // анатомических осей в общем случае не перпендикулярна оси сгибания, поэтому
+    // положительному отведению соответствует ось lateralAxis, взятая с знаком
+    // lateralSign (+1 или −1).
+    struct JointFrame
+    {
+        osg::Vec3d twistAxis;
+        osg::Vec3d flexionAxis;
+        osg::Vec3d lateralAxis;
+        int lateralSign = 1;
+    };
+
     class PoseConverter
     {
     public:
         PoseConverter() = delete;
+
+        // Рамка сустава sixDof по анатомическим осям (§ 10.7, § 12.3). Оси должны
+        // быть определены (загрузчик профиля это проверяет). false — ось отведения
+        // ближе к оси сгибания, чем к lateralAxis (сегмент близок к горизонтали и
+        // диагонален к осям персонажа): предел отведения нельзя задать на отдельной
+        // оси качания, frame не меняется.
+        static bool jointFrame(const AnatomicalAxes& axes, JointFrame& frame);
 
         // Оси сустава по направлению дочернего сегмента и осям персонажа (§ 10.7).
         // Все векторы единичные. Если сегмент параллелен forward, ось сгибания

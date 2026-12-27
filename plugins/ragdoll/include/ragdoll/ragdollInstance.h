@@ -1,8 +1,11 @@
 #pragma once
 
 // RagdollInstance — одна физическая модель персонажа (спецификация § 7).
-// Профиль использует, но не владеет им. Физические тела и суставные ограничения
-// создаются в физическом ядре при activate() и освобождаются при destroy().
+// Профиль экземпляр сохраняет собственной копией: дальнейшие изменения профиля
+// вызывающей стороны (в том числе перезагрузка его в тот же объект) на уже
+// созданный экземпляр не влияют (GUI-спецификация § 6.2). Физические тела и
+// суставные ограничения создаются в физическом ядре при activate() и
+// освобождаются при destroy().
 //
 // Состояния: Inactive -> Active (activate), Active -> Stable (по критериям
 // стабилизации или принудительно), любое -> PendingRemoval (destroy).
@@ -79,7 +82,7 @@ namespace ragdoll
         void restartQuietWindow();
 
         RagdollHandle handle_;
-        const RagdollProfile& profile_;
+        RagdollProfile profile_;             // собственная копия профиля
         SkeletonAdapter& skeleton_;
         JoltPhysicsBackend& backend_;
         InstanceState state_ = InstanceState::Inactive;

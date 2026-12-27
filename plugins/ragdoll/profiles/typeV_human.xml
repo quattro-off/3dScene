@@ -20,7 +20,12 @@
     <world>
         <gravity>0 -9.81 0</gravity>
         <fixedTimestep>0.0166667</fixedTimestep>
-        <substeps>2</substeps>
+        <!-- Число подшагов подобрано по падениям на пол (спецификация 22, ТЗ 12.7, 12.10)
+             вместе с итерациями решателя backend (15 и 8 за подшаг): при четырех подшагах
+             расхождение суставных точек при ударе до 11 мм, превышение пределов до 13
+             градусов, за 10 с успокаиваются 4 из 6 состояний ТЗ 2.1; при восьми - до 4 мм,
+             до 4 градусов, успокаиваются все шесть. -->
+        <substeps>8</substeps>
         <maxStepsPerFrame>5</maxStepsPerFrame>
         <stabilization>
             <linearSpeedThreshold>0.05</linearSpeedThreshold>

@@ -82,8 +82,10 @@ namespace ragdoll
                 SkeletonMapping mapping;
                 if (!SkeletonMapping::build(*skeleton_, profile, mapping, error)) return false;
 
+                // Адаптер работает с собственной копией профиля: изменения профиля
+                // вызывающей стороны после привязки на него не влияют.
                 mapping_ = std::move(mapping);
-                profile_ = &profile;
+                profile_ = std::make_unique<RagdollProfile>(profile);
                 return true;
             }
 
@@ -301,7 +303,7 @@ namespace ragdoll
             }
 
             skel::Skeleton* skeleton_;
-            const RagdollProfile* profile_ = nullptr;
+            std::unique_ptr<RagdollProfile> profile_;    // nullptr — профиль не привязан
             SkeletonMapping mapping_;
 
             std::vector<uint32_t> order_;                 // индексы костей: родитель раньше потомка

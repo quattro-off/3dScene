@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -26,16 +27,23 @@ namespace ragdoll
     class SkeletonAdapter;
 }
 
+namespace scene { class Scene; }
+
 namespace app
 {
     class RagdollPanel
     {
     public:
-        // Адаптер скелета должен жить дольше панели (владелец — сцена).
-        explicit RagdollPanel(ragdoll::SkeletonAdapter& skeleton);
+        // Хост сцены должен жить дольше панели: адаптер скелета панель берёт у
+        // хоста в каждом кадре. Скелет заменяется вкладкой Animation, и тогда
+        // адаптер пересоздаётся — хранить ссылку на прежний нельзя.
+        // dataDirectory — каталог данных приложения (над каталогом исполняемого
+        // файла), в нём ищутся профили; пуст — каталог профилей относительно
+        // рабочего каталога приложения.
+        explicit RagdollPanel(scene::Scene& host, const std::string& dataDirectory = {});
 
         // Фаза кадра: снимок состояния, FPS, проверка перечитывания профиля
-        // (вызывается каждый кадр из app::EditorPanel).
+        // и смены скелета (вызывается каждый кадр из app::EditorPanel).
         void prepare(ragdoll::IRagdollPlugin& plugin);
 
         // Виджеты вкладки «Ragdoll» (без окна и вкладок — док рисует
@@ -45,16 +53,25 @@ namespace app
         // Снимок состояния для Debug Renderer (заполняется prepare()).
         const ragdoll::RagdollDebugData& debugData() const { return debug_; }
         const DebugDrawSettings& settings() const { return settings_; }
+
+        // Профиль каждого тела снимка — параллельно debugData().bodies: профиль
+        // экземпляра, которому принадлежит тело; nullptr — тело без профиля.
+        const std::vector<const ragdoll::RagdollProfile*>& profilesPerBody() const
+        {
+            return profilesPerBody_;
+        }
+
+        // Текущий профиль панели (для «Запустить Ragdoll» на вкладке Animation).
         const ragdoll::RagdollProfile& profile() const { return profile_; }
         bool profileLoaded() const { return profileLoaded_; }
         bool hasProfile() const { return profileLoaded_; }
 
         // Корневое тело профиля: родитель соединений и не ребёнок ни одного.
-        // Нужен вкладке Animation для скорости корневого тела (GUI § 11.6).
         static std::size_t rootBodyId(const ragdoll::RagdollProfile& profile);
 
     private:
-        // Экземпляр в списке UI: номер выдаётся при создании и не переиспользуется.
+        // Экземпляр в списке UI: номер выдаётся при первом появлении handle
+        // в менеджере и не переиспользуется.
         struct InstanceInfo
         {
             ragdoll::RagdollHandle handle;
@@ -63,8 +80,8 @@ namespace app
 
         struct UiState
         {
-            std::vector<InstanceInfo> instances;
-            int selected = -1;                 // индекс в instances
+            std::vector<InstanceInfo> instances;   // в порядке менеджера
+            ragdoll::RagdollHandle selected = ragdoll::RagdollHandle::invalid();
             uint32_t nextNumber = 1;
 
             std::vector<std::string> profileFiles;
@@ -93,6 +110,10 @@ namespace app
         void drawVisualization();
         void drawStats(ragdoll::RagdollManager& manager);
 
+        // Список экземпляров UI — из менеджера: новые handle получают имена,
+        // исчезнувшие убираются, пропавшее выделение снимается.
+        void syncInstances(ragdoll::RagdollManager& manager);
+
         void scanProfiles();
         void loadSelectedProfile();
         void rereadIfChangedExternally();
@@ -107,17 +128,34 @@ namespace app
         double fpsMedian() const;
 
         UiState ui_;
-        ragdoll::SkeletonAdapter& skeleton_;
+        scene::Scene& host_;
+        const std::string profilesDirectory_;
 
         ragdoll::RagdollProfile profile_{};
         bool profileLoaded_ = false;
+        std::size_t seenGeneration_ = 0;      // поколение скелета хоста
 
         ragdoll::RagdollDebugData debug_;
+        std::vector<const ragdoll::RagdollProfile*> profilesPerBody_;
         DebugDrawSettings settings_;
 
         // FPS: интервалы между отрисовками, последние 30.
         std::chrono::steady_clock::time_point lastDraw_{};
         bool haveLastDraw_ = false;
         std::vector<double> frameIntervals_;
+
+#if defined(SCENE3D_GUI_TESTS)
+    public:
+        // Белый ящик для gui_tests: загрузка профиля без щелчков ImGui (как
+        // кнопка «Загрузить...»), передача в анимацию (как «Выполнить») и
+        // доступ к UI-состоянию. Не является публичным API: компилируется
+        // только в цели gui_tests (определение SCENE3D_GUI_TESTS).
+        bool loadProfileForTests(const std::string& path);
+        void handoverToAnimationForTests(ragdoll::RagdollManager& manager)
+        {
+            handoverToAnimation(manager);
+        }
+        const UiState& uiStateForTests() const { return ui_; }
+#endif
     };
 } // namespace app

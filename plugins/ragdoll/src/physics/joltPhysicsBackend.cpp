@@ -193,17 +193,36 @@ namespace ragdoll
         // Фильтр self-collision (§ 13.3): таблица пар тел профиля, подгруппы ---
         // тела профиля. Группа у каждого экземпляра своя, поэтому тела разных
         // экземпляров сталкиваются, а внутри экземпляра действует таблица.
+        // nullptr — соединение или исключённая пара называет тело, которого нет в профиле;
+        // текст — в error.
         JPH::Ref<JPH::GroupFilterTable> createGroupFilter(const RagdollProfile& profile,
-                                                          const std::vector<JPH::Ref<JPH::Shape>>& shapes)
+                                                          const std::vector<JPH::Ref<JPH::Shape>>& shapes,
+                                                          std::string& error)
         {
             const size_t count = profile.bodies.size();
             const auto subgroup = [](size_t body) { return JPH::CollisionGroup::SubGroupID(body); };
+            // Подгруппа тела по идентификатору; false — тела нет.
+            const auto subgroupOf = [&](const std::string& id, JPH::CollisionGroup::SubGroupID& group)
+            {
+                const size_t body = profile.bodyIndex(id);
+                group = JPH::CollisionGroup::SubGroupID(body);
+                return body < count;
+            };
             JPH::Ref<JPH::GroupFilterTable> filter = new JPH::GroupFilterTable(JPH::uint(count));
 
             // Непосредственно соединённые сегменты.
             for (const JointSettings& joint : profile.joints)
-                filter->DisableCollision(subgroup(profile.bodyIndex(joint.child)),
-                                         subgroup(profile.bodyIndex(joint.parent)));
+            {
+                JPH::CollisionGroup::SubGroupID parent = 0;
+                JPH::CollisionGroup::SubGroupID child = 0;
+                if (!subgroupOf(joint.parent, parent) || !subgroupOf(joint.child, child))
+                {
+                    fail(error, "joint '" + joint.parent + "' -> '" + joint.child +
+                                "': the joint names a body that is not in the profile");
+                    return nullptr;
+                }
+                filter->DisableCollision(child, parent);
+            }
 
             // Сегменты, коллайдеры которых перекрываются в bind pose.
             const SkeletonPose& bindPose = profile.bindPose;
@@ -218,8 +237,17 @@ namespace ragdoll
 
             // Пары, явно исключённые профилем.
             for (const auto& pair : profile.disabledCollisionPairs)
-                filter->DisableCollision(subgroup(profile.bodyIndex(pair.first)),
-                                         subgroup(profile.bodyIndex(pair.second)));
+            {
+                JPH::CollisionGroup::SubGroupID a = 0;
+                JPH::CollisionGroup::SubGroupID b = 0;
+                if (!subgroupOf(pair.first, a) || !subgroupOf(pair.second, b))
+                {
+                    fail(error, "the excluded collision pair '" + pair.first + "' / '" + pair.second +
+                                "' names a body that is not in the profile");
+                    return nullptr;
+                }
+                filter->DisableCollision(a, b);
+            }
             return filter;
         }
     }
@@ -354,7 +382,7 @@ namespace ragdoll
         if (!JoltWorldBuilder::setup(*system, *layers, parameters, error))
             return false;
 
-        tempAllocator_ = std::make_unique<JPH::TempAllocatorImpl>(cTempAllocatorSize);
+        tempAllocator_ = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(JPH::uint(cTempAllocatorSize));
         jobSystem_ = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs);
         contactTracker_ = std::make_unique<ContactTracker>(*this);
         system->SetContactListener(contactTracker_.get());
@@ -489,7 +517,8 @@ namespace ragdoll
             }
             assets->shapes.push_back(shape);
         }
-        assets->groupFilter = createGroupFilter(profile, assets->shapes);
+        assets->groupFilter = createGroupFilter(profile, assets->shapes, error);
+        if (assets->groupFilter == nullptr) return nullptr;
 
         assets->useCount = 1;
         ProfileAssets* result = assets.get();
@@ -593,7 +622,8 @@ namespace ragdoll
                                                        toJoltDirection(motion.angular[i]));
         }
 
-        if (!JoltConstraintFactory::create(*physicsSystem_, profile, record->bodies, record->constraints, error))
+        if (!JoltConstraintFactory::create(*physicsSystem_, profile, record->bodies, pose,
+                                           record->constraints, error))
             return rollback(error);
 
         instances_.push_back(std::move(record));
@@ -838,6 +868,16 @@ namespace ragdoll
             pose[i].orientation = fromJolt(transform.GetRotation().GetQuaternion());
             osg::normalize(pose[i].orientation);
         }
+    }
+
+    void JoltPhysicsBackend::readInstanceConstraints(RagdollHandle instance,
+                                                     std::vector<JPH::Ref<JPH::Constraint>>& constraints) const
+    {
+        constraints.clear();
+        const InstanceRecord* record = find(instance);
+        if (record == nullptr) return;
+
+        constraints.assign(record->constraints.begin(), record->constraints.end());
     }
 
     void JoltPhysicsBackend::readInstanceMotion(RagdollHandle instance, SkeletonMotion& motion) const

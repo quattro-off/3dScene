@@ -4,6 +4,11 @@
 // реализует ragdoll::IRagdollScene. Scene::update(deltaTime) — единственная точка,
 // из которой вызывается физика; вне её позы скелетов меняет только источник позы.
 //
+// На старте сцена пуста: скелет не загружается автоматически. Загрузить скелет
+// может только подсистема анимации (anim::loadSkeleton) через вкладку Animation
+// (спецификация GUI v1.0 § 11.3), поэтому loadSkeleton существует только при
+// SCENE3D_BUILD_ANIMATION; без неё сцена остаётся без скелета.
+//
 // Сборка без плагина (SCENE3D_BUILD_RAGDOLL=OFF): класс остаётся владельцем
 // скелетов, методы плагина — пустые, поведение приложения не меняется.
 // Зависимости: skeleton.h; с плагином — открытые заголовки ragdoll/;
@@ -40,27 +45,25 @@ namespace scene
         Scene(const Scene&) = delete;
         Scene& operator=(const Scene&) = delete;
 
-        // Загружает skeleton.xml и создаёт для скелета адаптер Ragdoll.
-        // false — файл не загрузился, скелет не добавляется.
-        bool addSkeleton(const char* file);
-
-        // Заменяет текущий скелет (GUI v1.0 § 11.3.2): грузит в отдельный
-        // объект, при успехе уничтожает экземпляры старого скелета,
-        // подменяет скелет и адаптер, пересоздаёт AnimationSource и
-        // увеличивает поколение; при ошибке сцена остаётся прежней.
-        // error (необязательный) — текст причины неудачи.
+#if defined(SCENE3D_BUILD_ANIMATION)
+        // Загружает скелет файлом path и заменяет им текущий (GUI v1.0 § 11.3.2):
+        // грузит в отдельный объект (при ошибке сцена остаётся прежней, текст
+        // причины — в error), уничтожает экземпляры старого скелета, подменяет
+        // скелет, адаптер и AnimationSource (bind-позы захватываются заново)
+        // и увеличивает поколение.
         bool loadSkeleton(const std::string& path, std::string* error = nullptr);
+#endif
 
-        // Путь текущего файла скелета.
+        // Путь текущего файла скелета; пуст, пока скелет не загружен.
         const std::string& skeletonPath() const { return skeletonPath_; }
 
-        // Поколение скелета: инкремент при каждой успешной замене; на старте
-        // после первой загрузки — 0. Панели сбрасывают состояние по нему.
+        // Поколение скелета: инкремент при каждой успешной загрузке; 0 — скелет
+        // не загружен. Панели сбрасывают состояние по нему.
         size_t skeletonGeneration() const { return generation_; }
 
 #if defined(SCENE3D_BUILD_ANIMATION)
-        // Источник анимации текущего скелета; nullptr — подсистема недоступна
-        // (скелет без адаптера Ragdoll или плагин не собран).
+        // Источник анимации текущего скелета; nullptr — скелета нет или подсистема
+        // недоступна (скелет без адаптера Ragdoll — плагин не собран).
         anim::AnimationSource* animationSource();
 #endif
 
@@ -77,14 +80,14 @@ namespace scene
         // Деструктор вызывает сам; после shutdown() возможен новый initialize().
         void shutdown();
 
-        // Число скелетов, которыми владеет сцена.
+        // Число скелетов, которыми владеет сцена (0 или 1).
 #if defined(SCENE3D_BUILD_RAGDOLL)
         size_t skeletonCount() const override;
 #else
         size_t skeletonCount() const;
 #endif
 
-        // Скелет по индексу; nullptr — индекс вне диапазона.
+        // Скелет по индексу; nullptr — индекс вне диапазона (скелет не загружен).
         skel::Skeleton* skeleton(size_t index);
 
 #if defined(SCENE3D_BUILD_RAGDOLL)
@@ -98,15 +101,17 @@ namespace scene
 
     private:
         // Скелет и его адаптер: адаптер не владеет скелетом и уничтожается раньше.
+        // Порядок членов — порядок уничтожения: источник анимации (ссылается на
+        // адаптер и скелет), адаптер, скелет.
         struct SkeletonEntry
         {
             std::unique_ptr<skel::Skeleton> skeleton;
 #if defined(SCENE3D_BUILD_RAGDOLL)
             std::unique_ptr<ragdoll::SkeletonAdapter> adapter;
 #endif
-#if defined(SCENE3D_BUILD_ANIMATION)
-            // Источник анимации: владеет скелетом и адаптером (ссылками),
-            // поэтому уничтожается вместе со скелетом.
+#if defined(SCENE3D_BUILD_ANIMATION) && defined(SCENE3D_BUILD_RAGDOLL)
+            // Источник анимации построен на адаптере (инвалидирует его отсчёты
+            // позы), поэтому существует только вместе с адаптером.
             std::unique_ptr<anim::AnimationSource> animation;
 #endif
         };

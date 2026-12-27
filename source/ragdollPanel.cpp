@@ -2,6 +2,7 @@
 
 #include "imgui.h"
 
+#include "scene/Scene.h"
 #include "ragdoll/iRagdollPlugin.h"
 #include "ragdoll/ragdollInstance.h"
 #include "ragdoll/ragdollManager.h"
@@ -11,14 +12,21 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace app
 {
     namespace
     {
-        // Каталог профилей относительно рабочего каталога приложения
-        // (приложение запускается из build-каталога, как и skeleton.xml).
+        // Подкаталог профилей в каталоге данных приложения (над каталогом
+        // исполняемого файла).
+        constexpr const char* kProfilesSubdir = "plugins/ragdoll/profiles";
+
+        // Каталог профилей относительно рабочего каталога — запасной вариант,
+        // когда каталог данных не задан (приложение запускается из build-каталога).
         constexpr const char* kProfilesDir = "../plugins/ragdoll/profiles";
+
+        constexpr const char* kNoSkeleton = "Сначала загрузите скелет на вкладке Animation";
 
         // Направления силы (спецификация GUI v1.0 § 7.1): мировые оси.
         constexpr const char* kDirectionLabels[] = {
@@ -49,8 +57,11 @@ namespace app
         }
     } // namespace
 
-    RagdollPanel::RagdollPanel(ragdoll::SkeletonAdapter& skeleton)
-        : skeleton_(skeleton)
+    RagdollPanel::RagdollPanel(scene::Scene& host, const std::string& dataDirectory)
+        : host_(host),
+          profilesDirectory_(dataDirectory.empty()
+                                 ? std::string(kProfilesDir)
+                                 : (std::filesystem::path(dataDirectory) / kProfilesSubdir).string())
     {
     }
 
@@ -99,9 +110,9 @@ namespace app
         ui_.profileFiles.clear();
 
         std::error_code ec;
-        if (std::filesystem::is_directory(kProfilesDir, ec))
+        if (std::filesystem::is_directory(profilesDirectory_, ec))
         {
-            for (const auto& entry : std::filesystem::directory_iterator(kProfilesDir, ec))
+            for (const auto& entry : std::filesystem::directory_iterator(profilesDirectory_, ec))
             {
                 if (entry.is_regular_file(ec) && entry.path().extension() == ".xml")
                     ui_.profileFiles.push_back(entry.path().string());
@@ -109,8 +120,7 @@ namespace app
         }
         std::sort(ui_.profileFiles.begin(), ui_.profileFiles.end());
 
-        if (ui_.profileFiles.empty())
-            ui_.statusLine = "Профилей нет в каталоге " + std::string(kProfilesDir);
+        // Выбор остаётся на том же файле, что и был.
         if (ui_.profileChoice >= static_cast<int>(ui_.profileFiles.size()))
             ui_.profileChoice = ui_.profileFiles.empty() ? 0
                                                          : static_cast<int>(ui_.profileFiles.size()) - 1;
@@ -122,9 +132,16 @@ namespace app
             || ui_.profileChoice >= static_cast<int>(ui_.profileFiles.size()))
             return;
 
+        ragdoll::SkeletonAdapter* adapter = host_.skeletonAdapter(0);
+        if (adapter == nullptr)
+        {
+            ui_.statusLine = kNoSkeleton;
+            return;
+        }
+
         const std::string path = ui_.profileFiles[ui_.profileChoice];
         std::string error;
-        if (ragdoll::loadRagdollProfile(path, skeleton_, profile_, error))
+        if (ragdoll::loadRagdollProfile(path, *adapter, profile_, error))
         {
             profileLoaded_ = true;
             ui_.loadedPath = path;
@@ -160,7 +177,35 @@ namespace app
 
     void RagdollPanel::rereadIfChangedExternally()
     {
-        if (!profileLoaded_ || ui_.loadedPath.empty())
+        // Скелет заменён (вкладка Animation): профиль проверялся против bind pose
+        // прежнего скелета, поэтому загружается заново для нового. Экземпляры
+        // старого скелета к этому моменту уже уничтожены хостом.
+        if (host_.skeletonGeneration() != seenGeneration_)
+        {
+            seenGeneration_ = host_.skeletonGeneration();
+
+            ragdoll::SkeletonAdapter* adapter = host_.skeletonAdapter(0);
+            if (adapter == nullptr || !profileLoaded_ || ui_.loadedPath.empty())
+                return;
+
+            const std::string path = ui_.loadedPath;
+            std::string error;
+            if (ragdoll::loadRagdollProfile(path, *adapter, profile_, error))
+                ui_.statusLine = "Профиль загружен для нового скелета: " + basename(path);
+            else
+            {
+                // Прежний профиль новому скелету не соответствует.
+                profile_ = {};
+                profileLoaded_ = false;
+                ui_.loadedPath.clear();
+                ui_.statusLine = "Профиль не подходит новому скелету: " + error;
+            }
+            ui_.loadedWriteTime = writeTimeOf(path);
+            return;
+        }
+
+        ragdoll::SkeletonAdapter* adapter = host_.skeletonAdapter(0);
+        if (adapter == nullptr || !profileLoaded_ || ui_.loadedPath.empty())
             return;
 
         const unsigned long long now = writeTimeOf(ui_.loadedPath);
@@ -169,46 +214,82 @@ namespace app
 
         ui_.loadedWriteTime = now;   // даже при ошибке: не повторять каждый кадр
         std::string error;
-        if (ragdoll::loadRagdollProfile(ui_.loadedPath, skeleton_, profile_, error))
+        if (ragdoll::loadRagdollProfile(ui_.loadedPath, *adapter, profile_, error))
             ui_.statusLine = "Профиль перечитан после внешней правки";
         else
             ui_.statusLine = "Внешняя правка не загружена: " + error;
     }
 
+    void RagdollPanel::syncInstances(ragdoll::RagdollManager& manager)
+    {
+        // Список — экземпляры менеджера: создаёт их не только эта панель
+        // (например, «Запустить Ragdoll» на вкладке Animation).
+        std::vector<InstanceInfo> fresh;
+        fresh.reserve(manager.instanceCount());
+        for (size_t index = 0; index < manager.instanceCount(); ++index)
+        {
+            const ragdoll::RagdollInstance* instance = manager.instanceAt(index);
+            if (instance == nullptr)
+                continue;
+
+            const ragdoll::RagdollHandle handle = instance->handle();
+            const auto known = std::find_if(
+                ui_.instances.begin(), ui_.instances.end(),
+                [&handle](const InstanceInfo& info) { return info.handle == handle; });
+            if (known != ui_.instances.end())
+                fresh.push_back(*known);
+            else
+                fresh.push_back(InstanceInfo{
+                    handle, "Ragdoll #" + std::to_string(ui_.nextNumber++)});
+        }
+        ui_.instances = std::move(fresh);
+
+        // Выбранного экземпляра больше нет (удалён вне панели) — выделение снимается.
+        if (ui_.selected.isValid() && manager.get(ui_.selected) == nullptr)
+            ui_.selected = ragdoll::RagdollHandle::invalid();
+    }
+
     void RagdollPanel::handoverToAnimation(ragdoll::RagdollManager& manager)
     {
+        // § 16.3: поза активных тел записывается в скелет, экземпляры удаляются —
+        // управление позой возвращается источнику (анимации). Поза — из свежего
+        // снимка: отладочный собирается в начале кадра, до шага физики.
+        ragdoll::RagdollDebugData snapshot;
+        manager.collectDebugData(snapshot);
+
         std::vector<ragdoll::RagdollHandle> toDestroy;
-        for (const InstanceInfo& info : ui_.instances)
+        for (size_t index = 0; index < manager.instanceCount(); ++index)
         {
-            if (stateOf(manager, info.handle) == ragdoll::InstanceState::Active)
-                toDestroy.push_back(info.handle);
-        }
-        if (toDestroy.empty())
-            return;
+            ragdoll::RagdollInstance* instance = manager.instanceAt(index);
+            if (instance == nullptr || instance->state() != ragdoll::InstanceState::Active)
+                continue;
 
-        // § 16.3: поза физических тел записывается в скелет, экземпляры удаляются —
-        // управление позой возвращается источнику (анимации).
-        for (const ragdoll::RagdollHandle handle : toDestroy)
-        {
-            ragdoll::SkeletonPose pose;
-            for (const ragdoll::DebugBody& body : debug_.bodies)
+            // Профиль — экземпляра (собственная копия), а не текущий профиль панели.
+            const ragdoll::RagdollHandle handle = instance->handle();
+            const ragdoll::RagdollProfile& profile = instance->profile();
+            ragdoll::SkeletonPose pose(profile.bodies.size());
+            size_t found = 0;
+            for (const ragdoll::DebugBody& body : snapshot.bodies)
             {
-                if (body.instance == handle)
-                    pose.push_back(body.transform);
+                if (body.instance == handle && body.body < pose.size())
+                {
+                    pose[body.body] = body.transform;
+                    ++found;
+                }
             }
-            if (pose.size() == profile_.bodies.size())
-                skeleton_.writePose(pose);
-            manager.destroy(handle);
+
+            // Число преобразований должно совпадать с числом тел профиля (§ 8.2).
+            if (found == pose.size())
+                instance->skeleton().writePose(pose);
+            toDestroy.push_back(handle);
         }
 
-        // Записи удалённых экземпляров убираем из списка.
-        std::erase_if(ui_.instances, [&](const InstanceInfo& info)
-                      {
-                          return std::find(toDestroy.begin(), toDestroy.end(),
-                                           info.handle) != toDestroy.end();
-                      });
-        ui_.selected = -1;
-        ui_.statusLine = "Управление передано анимации";
+        for (const ragdoll::RagdollHandle handle : toDestroy)
+            manager.destroy(handle);
+
+        ui_.selected = ragdoll::RagdollHandle::invalid();
+        ui_.statusLine = toDestroy.empty() ? "Нет экземпляров в состоянии Active"
+                                           : "Управление передано анимации";
     }
 
     void RagdollPanel::prepare(ragdoll::IRagdollPlugin& plugin)
@@ -218,6 +299,25 @@ namespace app
         // Снимок состояния: один раз за кадр (§ 12 спецификации GUI).
         debug_ = {};
         manager.collectDebugData(debug_);
+
+        // Профиль каждого тела снимка — профиль его экземпляра: после правки файла
+        // текущий профиль панели отличается от профиля работающих экземпляров.
+        // Тела в снимке идут по экземплярам в порядке перечисления менеджера.
+        profilesPerBody_.assign(debug_.bodies.size(), nullptr);
+        size_t body = 0;
+        for (size_t index = 0; index < manager.instanceCount(); ++index)
+        {
+            const ragdoll::RagdollInstance* instance = manager.instanceAt(index);
+            if (instance == nullptr)
+                continue;
+
+            const ragdoll::RagdollHandle handle = instance->handle();
+            const size_t first = body;
+            while (body < debug_.bodies.size() && debug_.bodies[body].instance == handle)
+                ++body;
+            std::fill(profilesPerBody_.begin() + first, profilesPerBody_.begin() + body,
+                      &instance->profile());
+        }
 
         // Интервал между вызовами — для FPS в статистике.
         const auto now = std::chrono::steady_clock::now();
@@ -287,65 +387,66 @@ namespace app
 
     void RagdollPanel::drawInstances(ragdoll::RagdollManager& manager)
     {
-        // Записи исчезнувших экземпляров (удалены вне панели) убираем из списка.
-        std::erase_if(ui_.instances, [&](const InstanceInfo& info)
-                      {
-                          return manager.get(info.handle) == nullptr;
-                      });
-        ui_.selected = std::min(ui_.selected, static_cast<int>(ui_.instances.size()) - 1);
+        syncInstances(manager);
 
-        const bool hasSelected = ui_.selected >= 0
-                              && ui_.selected < static_cast<int>(ui_.instances.size());
-        const ragdoll::InstanceState selectedState =
-            hasSelected ? stateOf(manager, ui_.instances[ui_.selected].handle)
-                        : ragdoll::InstanceState::PendingRemoval;
+        // Адаптер — хоста (скелет загружается вкладкой Animation), профиль —
+        // панели; один скелет — один экземпляр (спецификация v1.2, § 6.2).
+        ragdoll::SkeletonAdapter* adapter = host_.skeletonAdapter(0);
+        const bool noInstances = manager.instanceCount() == 0;
 
-        ImGui::BeginDisabled(!(ui_.instances.empty() && profileLoaded_));
+        ImGui::BeginDisabled(!(noInstances && profileLoaded_ && adapter != nullptr));
         if (ImGui::Button("Создать"))
         {
-            const ragdoll::RagdollHandle handle = manager.create(profile_, skeleton_);
+            const ragdoll::RagdollHandle handle = manager.create(profile_, *adapter);
             if (!handle.isValid())
                 ui_.statusLine = manager.lastError();
             else
             {
-                ui_.instances.push_back(
-                    InstanceInfo{handle, "Ragdoll #" + std::to_string(ui_.nextNumber++)});
+                syncInstances(manager);     // имя выдаётся в этом же кадре
+                ui_.statusLine.clear();     // строка статуса сбрасывается (§ 7.2)
             }
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
 
-        ImGui::BeginDisabled(!(hasSelected && selectedState == ragdoll::InstanceState::Inactive));
+        const ragdoll::RagdollHandle handle = ui_.selected;
+        const ragdoll::RagdollInstance* selected =
+            handle.isValid() ? manager.get(handle) : nullptr;
+
+        ImGui::BeginDisabled(selected == nullptr
+                             || selected->state() != ragdoll::InstanceState::Inactive);
         if (ImGui::Button("Активировать"))
         {
-            const bool ok = manager.activate(ui_.instances[ui_.selected].handle, nullptr);
-            if (!ok)
+            if (manager.activate(handle, nullptr))
+                ui_.statusLine.clear();     // строка статуса сбрасывается (§ 7.2)
+            else
                 ui_.statusLine = manager.lastError().empty()
-                                  ? "Экземпляр не в состоянии Inactive"
+                                  ? std::string("Экземпляр не в состоянии Inactive")
                                   : manager.lastError();
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
 
-        ImGui::BeginDisabled(!(hasSelected && selectedState != ragdoll::InstanceState::PendingRemoval));
+        ImGui::BeginDisabled(selected == nullptr);
         if (ImGui::Button("Удалить"))
         {
-            manager.destroy(ui_.instances[ui_.selected].handle);
-            ui_.instances.erase(ui_.instances.begin() + ui_.selected);
-            ui_.selected = -1;
+            manager.destroy(handle);
+            ui_.selected = ragdoll::RagdollHandle::invalid();
             ui_.statusLine = "Экземпляр удалён";
         }
         ImGui::EndDisabled();
 
-        if (ui_.instances.empty())
-        {
+        if (adapter == nullptr)
+            ImGui::TextDisabled("%s", kNoSkeleton);
+        else if (!noInstances)
+            ImGui::TextDisabled("Экземпляр уже существует: один скелет — один экземпляр.");
+        else if (!profileLoaded_)
             ImGui::TextDisabled("Экземпляров нет. Загрузите профиль и нажмите «Создать».");
-            return;
-        }
+        else
+            ImGui::TextDisabled("Экземпляров нет. Нажмите «Создать».");
 
-        for (int index = 0; index < static_cast<int>(ui_.instances.size()); ++index)
+        for (const InstanceInfo& info : ui_.instances)
         {
-            const InstanceInfo& info = ui_.instances[index];
             const ragdoll::InstanceState state = stateOf(manager, info.handle);
 
             const char* statusText = "Inactive";
@@ -361,9 +462,10 @@ namespace app
                 statusColor = IM_COL32(255, 161, 0, 255);
             }
 
-            const bool selected = ui_.selected == index;
-            if (ImGui::Selectable((info.name + "##" + info.name).c_str(), selected))
-                ui_.selected = index;
+            // Идентификатор строки — имя: номера не переиспользуются.
+            const std::string label = info.name + "##" + info.name;
+            if (ImGui::Selectable(label.c_str(), handle == info.handle))
+                ui_.selected = info.handle;
             ImGui::SameLine();
             const float statusWidth = ImGui::CalcTextSize(statusText).x;
             ImGui::SameLine(ImGui::GetWindowWidth() - statusWidth - 8.0f);
@@ -393,16 +495,30 @@ namespace app
             ImGui::EndCombo();
         }
 
-        ImGui::BeginDisabled(ui_.profileFiles.empty());
+        // Профиль проверяется против скелета: без скелета загрузка недоступна.
+        ImGui::BeginDisabled(ui_.profileFiles.empty() || host_.skeletonAdapter(0) == nullptr);
         if (ImGui::Button("Загрузить..."))
             loadSelectedProfile();
         ImGui::EndDisabled();
+        ImGui::SameLine();
+
+        // Список пересканируется по требованию (файлы добавлены в каталог).
+        if (ImGui::Button("Обновить список"))
+        {
+            scanProfiles();
+            ui_.statusLine = "Профилей в каталоге: " + std::to_string(ui_.profileFiles.size());
+        }
         ImGui::SameLine();
 
         ImGui::BeginDisabled(ui_.loadedPath.empty());
         if (ImGui::Button("Редактировать..."))
             openExternalEditor();
         ImGui::EndDisabled();
+
+        if (host_.skeletonAdapter(0) == nullptr)
+            ImGui::TextDisabled("%s", kNoSkeleton);
+        if (ui_.profileFiles.empty())
+            ImGui::TextDisabled("Профилей нет в каталоге %s", profilesDirectory_.c_str());
 
         // В версии 1.0 профиль хранится в XML и правится внешним редактором:
         // сериализатора профиля в плагине нет, сохранение выполняет редактор.
@@ -414,28 +530,30 @@ namespace app
 
     void RagdollPanel::drawControl(ragdoll::RagdollManager& manager)
     {
-        const bool hasSelected = ui_.selected >= 0
-                              && ui_.selected < static_cast<int>(ui_.instances.size());
-        const ragdoll::RagdollHandle handle =
-            hasSelected ? ui_.instances[ui_.selected].handle
-                        : ragdoll::RagdollHandle::invalid();
-        const bool active = hasSelected
-                         && stateOf(manager, handle) == ragdoll::InstanceState::Active;
+        const ragdoll::RagdollHandle handle = ui_.selected;
+        const ragdoll::RagdollInstance* selected =
+            handle.isValid() ? manager.get(handle) : nullptr;
+        const bool active = selected != nullptr
+                         && selected->state() == ragdoll::InstanceState::Active;
 
         bool anyActive = false;
-        for (const InstanceInfo& info : ui_.instances)
-            anyActive = anyActive || stateOf(manager, info.handle)
-                                     == ragdoll::InstanceState::Active;
+        for (size_t index = 0; index < manager.instanceCount(); ++index)
+        {
+            const ragdoll::RagdollInstance* instance = manager.instanceAt(index);
+            anyActive = anyActive || (instance != nullptr
+                                      && instance->state() == ragdoll::InstanceState::Active);
+        }
 
-        const std::size_t root = rootBodyId(profile_);
+        // Тело по умолчанию — корневое тело профиля выбранного экземпляра.
+        const std::size_t root = selected != nullptr ? rootBodyId(selected->profile()) : 0;
 
         ImGui::BeginDisabled(!active);
         if (ImGui::BeginCombo("##direction", kDirectionLabels[ui_.forceDirection]))
         {
             for (int index = 0; index < kDirectionCount; ++index)
             {
-                const bool selected = ui_.forceDirection == index;
-                if (ImGui::Selectable(kDirectionLabels[index], selected))
+                const bool isChosen = ui_.forceDirection == index;
+                if (ImGui::Selectable(kDirectionLabels[index], isChosen))
                     ui_.forceDirection = index;
             }
             ImGui::EndCombo();
@@ -452,7 +570,7 @@ namespace app
                                    * ui_.forceMagnitude;
             if (!manager.applyForce(handle, static_cast<ragdoll::RagdollBodyId>(root), force))
                 ui_.statusLine = manager.lastError().empty()
-                                  ? "Экземпляр не в состоянии Active"
+                                  ? std::string("Экземпляр не в состоянии Active")
                                   : manager.lastError();
         }
         ImGui::SameLine();
@@ -462,12 +580,12 @@ namespace app
                                      * ui_.forceMagnitude;
             if (!manager.applyImpulse(handle, static_cast<ragdoll::RagdollBodyId>(root), impulse))
                 ui_.statusLine = manager.lastError().empty()
-                                  ? "Экземпляр не в состоянии Active"
+                                  ? std::string("Экземпляр не в состоянии Active")
                                   : manager.lastError();
         }
         ImGui::EndDisabled();
 
-        if (!hasSelected || !active)
+        if (selected == nullptr || !active)
             ImGui::TextDisabled("(выберите экземпляр в состоянии Active)");
 
         ImGui::BeginDisabled(!anyActive);
@@ -518,4 +636,15 @@ namespace app
         ImGui::Text("Контактов: %zu", stats.contactAdded);
         ImGui::Text("Стабилизация: %zu", stats.stableForcedCount);
     }
+
+#if defined(SCENE3D_GUI_TESTS)
+    bool RagdollPanel::loadProfileForTests(const std::string& path)
+    {
+        // Список из одного файла — как после сканирования каталога и выбора.
+        ui_.profileFiles = {path};
+        ui_.profileChoice = 0;
+        loadSelectedProfile();
+        return profileLoaded_;
+    }
+#endif
 } // namespace app

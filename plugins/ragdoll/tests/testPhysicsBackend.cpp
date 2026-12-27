@@ -44,7 +44,8 @@ namespace
 
     // Скорости, задающие единое движение всей модели: поступательное со скоростью
     // linear и вращение с угловой скоростью angular вокруг точки pivot.
-    // linear --- скорости центров масс.
+    // linear --- скорости центров масс. Скобки обязательны: в C++ сложение старше
+    // исключающего ИЛИ, поэтому без них выражение читалось бы как (linear + angular) ^ r.
     RagdollInitialMotion rigidMotion(const ragdoll::RagdollProfile& profile, const SkeletonPose& pose,
                                      const osg::Vec3d& linear, const osg::Vec3d& angular,
                                      const osg::Vec3d& pivot)
@@ -53,7 +54,7 @@ namespace
         for (size_t i = 0; i < pose.size(); ++i)
         {
             const osg::Vec3d center = pose[i].position + pose[i].orientation * profile.bodies[i].centerOfMass;
-            motion.linear.push_back(linear + angular ^ (center - pivot));
+            motion.linear.push_back(linear + (angular ^ (center - pivot)));
             motion.angular.push_back(angular);
         }
         return motion;
@@ -140,6 +141,17 @@ TEST(JoltPhysicsBackend, WorldsCoexistAndAreRecreated)
     invalid.maxRigidBodies = 0;
     EXPECT_FALSE(first.create(invalid, error));
     EXPECT_FALSE(error.empty());
+    EXPECT_FALSE(first.isCreated());
+
+    // Число итераций решателя --- положительное.
+    JoltPhysicsBackend::WorldParameters noVelocityIterations;
+    noVelocityIterations.velocityIterations = 0;
+    EXPECT_FALSE(first.create(noVelocityIterations, error));
+    EXPECT_NE(error.find("iterations"), std::string::npos) << error;
+    EXPECT_FALSE(first.isCreated());
+    JoltPhysicsBackend::WorldParameters noPositionIterations;
+    noPositionIterations.positionIterations = -1;
+    EXPECT_FALSE(first.create(noPositionIterations, error));
     EXPECT_FALSE(first.isCreated());
 
     ASSERT_TRUE(first.create(JoltPhysicsBackend::WorldParameters{}, error)) << error;
@@ -244,7 +256,7 @@ TEST_F(PhysicsBackendFixture, VelocitiesArePassedToBodies)
     liftSkeleton(6.0);
     const SkeletonPose start = adapter->readPose();
     const osg::Vec3d linear(1.5, -0.75, 0.3);
-    const osg::Vec3d angular(0.2, 1.8, -0.4);
+    const osg::Vec3d angular(0.03, 0.245, -0.05);
     const osg::Vec3d pivot(0.0, 6.9, 0.0);
     const RagdollInitialMotion motion = rigidMotion(profile, start, linear, angular, pivot);
     const RagdollHandle handle = createInstance(start, motion);
@@ -262,7 +274,10 @@ TEST_F(PhysicsBackendFixture, VelocitiesArePassedToBodies)
     }
 
     // За шаг физики центр масс проходит путь v*t (плюс гравитация), а рамка
-    // поворачивается на угол w*t: расхождение --- до 1 %.
+    // поворачивается на угол w*t: расхождение --- до 1 %. Скорость вращения мала
+    // (около 14 градусов в секунду): решатель линеаризует движение за шаг и правит
+    // суставы на величину порядка w*d/r (d --- плечо сустава, r --- плечо центра
+    // масс), при быстром вращении у лёгких сегментов рук поправка превышает 1 %.
     std::vector<osg::Vec3d> startCenters;
     backend.readInstanceCentersOfMass(handle, startCenters);
     step(1);

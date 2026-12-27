@@ -66,7 +66,7 @@ namespace app
                 else
                     ImGui::TextDisabled("Подсистема анимации не собрана.");
 #else
-                ImGui::TextDisabled("Вкладка Animation — пустая в версии 1.0.");
+                ImGui::TextDisabled("Подсистема анимации не собрана: загрузить скелет нельзя.");
 #endif
                 ImGui::EndTabItem();
             }

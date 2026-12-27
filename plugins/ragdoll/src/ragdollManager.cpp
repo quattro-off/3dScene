@@ -141,6 +141,39 @@ namespace ragdoll
         return find(handle);
     }
 
+    size_t RagdollManager::instanceCount() const
+    {
+        size_t count = 0;
+        for (const Slot& slot : slots_)
+            count += slot.instance != nullptr && slot.instance->state() != InstanceState::PendingRemoval ? 1 : 0;
+        return count;
+    }
+
+    const RagdollManager::Slot* RagdollManager::slotAt(size_t index) const
+    {
+        size_t seen = 0;
+        for (const Slot& slot : slots_)
+        {
+            if (slot.instance == nullptr || slot.instance->state() == InstanceState::PendingRemoval)
+                continue;
+            if (seen == index) return &slot;
+            ++seen;
+        }
+        return nullptr;
+    }
+
+    RagdollInstance* RagdollManager::instanceAt(size_t index)
+    {
+        const Slot* slot = slotAt(index);
+        return slot != nullptr ? slot->instance.get() : nullptr;
+    }
+
+    const RagdollInstance* RagdollManager::instanceAt(size_t index) const
+    {
+        const Slot* slot = slotAt(index);
+        return slot != nullptr ? slot->instance.get() : nullptr;
+    }
+
     bool RagdollManager::activate(RagdollHandle handle, const RagdollInitialMotion* motion)
     {
         lastError_.clear();

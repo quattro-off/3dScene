@@ -1,13 +1,21 @@
 #pragma once
 
-// Вкладка «Animation» редактора 3dScene (спецификация GUI v1.0 § 11):
-// скелет, анимации, проигрывание, поза и скорость. Код приложения: с ядром
-// анимации (plugins/animation) и хостом сцены взаимодействует через
-// AnimationSource/Skeleton; физической логики не содержит.
+// Вкладка «Animation» редактора 3dScene (спецификация GUI v1.0 § 11) — GUI
+// шаблона подсистемы анимации (Animation_Plugin_v1.0.md § 2.4). Код приложения:
+// с ядром анимации (plugins/animation) и хостом сцены взаимодействует через
+// scene::Scene и anim::AnimationSource; физической логики не содержит.
+//
+// Что работает — единственная реализованная возможность шаблона: секция
+// «Скелет» (загрузка скелета подсистемой анимации, перезагрузка, возврат в
+// bind-позу, дерево костей); загруженный скелет приложение показывает на сцене.
+// Секции «Анимации» и «Проигрывание» — заглушки с зафиксированной компоновкой;
+// переходы к плагину Ragdoll работают: «Запустить Ragdoll» (§ 11.5) и в секции
+// «Поза и скорость» — индикатор управления позой и скорость корневого тела
+// в режиме Ragdoll (§ 11.6).
 //
 // Панель создаётся только при SCENE3D_BUILD_ANIMATION. Возможная привязка
-// панели Ragdoll (source/ragdollPanel.h) даёт профиль для кнопки «Запустить
-// Ragdoll» и снимок отладки для скорости в режиме Ragdoll.
+// панели Ragdoll (source/ragdollPanel.h) даёт текущий профиль для кнопки
+// «Запустить Ragdoll» и снимок отладки для скорости в режиме Ragdoll.
 
 #include <chrono>
 #include <cstddef>
@@ -20,7 +28,6 @@
 #include "animation/animationSource.h"
 
 namespace scene { class Scene; }
-namespace ragdoll { class IRagdollPlugin; class RagdollManager; class SkeletonAdapter; }
 namespace app { class RagdollPanel; }
 
 namespace app
@@ -28,13 +35,16 @@ namespace app
     class AnimationPanel
     {
     public:
-        explicit AnimationPanel(scene::Scene& host);
+        // dataDirectory — каталог данных приложения: из него берётся список
+        // файлов скелета, пока скелет не загружен; дальше — каталог текущего
+        // файла (GUI § 11.3.1).
+        explicit AnimationPanel(scene::Scene& host, const std::string& dataDirectory = {});
 
         // Возможная привязка панели Ragdoll (профиль и снимок отладки);
         // ставится при собранном плагине.
         void attachRagdollPanel(RagdollPanel& panel) { ragdollPanel_ = &panel; }
 
-        // Фаза кадра: проверка поколения, тик плеера (до физического шага,
+        // Фаза кадра: проверка поколения, тик источника (до физического шага,
         // GUI § 11.7) и обновление скорости.
         void prepare(scene::Scene& host);
 
@@ -44,26 +54,17 @@ namespace app
     private:
         struct UiState
         {
-            // Выбор скелета (§ 11.3.1).
+            // Скелет (§ 11.3): выбор файла и строка статуса.
             std::vector<std::string> skeletonFiles;
             int skeletonChoice = 0;
-
-            // Анимации (§ 11.4).
-            std::vector<std::string> clipFiles;       // каталог animations/
-            int clipFileChoice = 0;
-            std::vector<anim::AnimationClip> clips;   // загруженные клипы
-            int clipChoice = 0;
-
-            // Проигрывание (§ 11.5).
-            double speed = 1.0;
-            bool loop = false;
-
-            // Поза и скорость (§ 11.6).
-            osg::Vec3d velocity{};
-            bool haveVelocity = false;
-
+            std::string skeletonDirectory;    // каталог просканированного списка
             std::string statusLine;
             std::size_t seenGeneration = 0;
+
+            // Скорость (§ 11.6): конечная разность положения корневого тела
+            // экземпляра Ragdoll между соседними снимками.
+            osg::Vec3d velocity{};
+            bool haveVelocity = false;
 
             // Последняя позиция корня — для конечной разности скорости.
             osg::Vec3d lastRootPosition{};
@@ -71,28 +72,34 @@ namespace app
         };
 
         void drawSkeletonSection(scene::Scene& host);
-        void drawClipsSection(scene::Scene& host);
+        void drawClipsSection();
         void drawPlaybackSection(scene::Scene& host);
         void drawPoseSection(scene::Scene& host);
 
-        void resetForNewSkeleton(scene::Scene& host);
+        // Загрузка файла через хост (GUI § 11.3.2) и приведение состояния
+        // панели к новому скелету; false — текст причины в строке статуса.
+        bool loadSkeletonFile(scene::Scene& host, const std::string& path);
+
+        // Скелет заменён вне панели: состояние — новому скелету.
+        void syncGeneration(scene::Scene& host);
         void scanSkeletonFiles(scene::Scene& host);
         void updateVelocity(scene::Scene& host, double frameDt);
 
         scene::Scene& host_;
         RagdollPanel* ragdollPanel_ = nullptr;
+        const std::string dataDirectory_;
         UiState ui_;
 
-        // Интервал между prepare() — тик плеера и конечная разность.
+        // Интервал между prepare() — тик источника и конечная разность.
         std::chrono::steady_clock::time_point lastPrepare_{};
         bool haveLastPrepare_ = false;
 
 #if defined(SCENE3D_GUI_TESTS)
     public:
         // Белый ящик: доступ к UI-состоянию для gui_tests (спецификация GUI
-        // v1.0 § 11) — установка списка клипов и проверка сброса при смене
-        // поколения. Не является публичным API: компилируется только в цели
-        // gui_tests (определение SCENE3D_GUI_TESTS).
+        // v1.0 § 11) — список файлов скелета и строка статуса. Не является
+        // публичным API: компилируется только в цели gui_tests (определение
+        // SCENE3D_GUI_TESTS).
         UiState& uiStateForTests() { return ui_; }
 
         // Дерево костей без виджетов секции (gui_tests): ItemAdd очищает

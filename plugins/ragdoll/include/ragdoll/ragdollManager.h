@@ -49,6 +49,13 @@ namespace ragdoll
         // nullptr — недействительный или устаревший handle.
         RagdollInstance* get(RagdollHandle handle);
 
+        // Перечисление экземпляров менеджера — для хоста (например, списка
+        // редактора, GUI-спецификация § 13.2): в порядке слотов, без PendingRemoval.
+        // instanceAt: nullptr — индекс вне диапазона.
+        size_t instanceCount() const;
+        RagdollInstance* instanceAt(size_t index);
+        const RagdollInstance* instanceAt(size_t index) const;
+
         // Физика: аккумулятор времени, фиксированные шаги, стабилизация, запись поз
         // (§ 14.1, § 14.2). Шаг и подшаги — из профиля первого активного экземпляра:
         // физический шаг один для всей сцены. Отрицательное или нечисловое deltaTime
@@ -103,6 +110,10 @@ namespace ragdoll
         };
 
         RagdollInstance* find(RagdollHandle handle) const;
+
+        // Слот index-го экземпляра перечисления (без PendingRemoval); nullptr —
+        // индекс вне диапазона.
+        const Slot* slotAt(size_t index) const;
 
         // Число экземпляров в состоянии.
         size_t countInState(InstanceState state) const;

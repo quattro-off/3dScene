@@ -3,8 +3,8 @@
 // Отладочный рендерер подсистемы Ragdoll (спецификация v1.2 § 17; спецификация
 // GUI v1.0 § 9): рисует снимок RagdollManager::collectDebugData() средствами
 // glscene::Renderer. Физического кода здесь нет: только примитивы и цвета из
-// снимка. Профиль (необязательный) нужен для формы коллайдеров, длин сегментов
-// и центров масс; без него тела рисуются цилиндрами радиуса 0.05 м.
+// снимка. Профили тел (необязательные) нужны для формы коллайдеров, длин
+// сегментов и центров масс; без профиля тело рисуется цилиндром радиуса 0.05 м.
 //
 // Вызывается из drawCallback кадра приложения после скелета.
 
@@ -12,6 +12,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
 #include "ragdoll/ragdollProfile.h"
 #include "ragdoll/ragdollTypes.h"
@@ -156,19 +158,29 @@ namespace app
         }
     } // namespace debugdraw
 
-    // Отрисовка снимка состояния физической системы. profile — текущий профиль
-    // панели (формы коллайдеров, длины сегментов, центры масс); nullptr —
-    // упрощённая отрисовка.
+    // Отрисовка снимка состояния физической системы. profiles — профиль
+    // каждого тела (параллельно data.bodies, RagdollPanel::profilesPerBody()):
+    // формы коллайдеров, длины сегментов и центры масс берутся из профиля
+    // экземпляра, которому принадлежит тело, — после правки файла он отличается
+    // от текущего профиля панели. Тело без профиля рисуется упрощённо.
     inline void DrawRagdollDebug(glscene::Renderer& renderer,
                                  const ragdoll::RagdollDebugData& data,
                                  const DebugDrawSettings& settings,
-                                 const ragdoll::RagdollProfile* profile)
+                                 const std::vector<const ragdoll::RagdollProfile*>& profiles)
     {
+        const auto profileOf = [&profiles](size_t index) -> const ragdoll::RagdollProfile*
+        {
+            return index < profiles.size() ? profiles[index] : nullptr;
+        };
+
         // Тела: цилиндр от сустава управляющей кости вдоль сегмента.
         if (settings.showBodies)
         {
-            for (const ragdoll::DebugBody& body : data.bodies)
+            for (size_t index = 0; index < data.bodies.size(); ++index)
             {
+                const ragdoll::DebugBody& body = data.bodies[index];
+                const ragdoll::RagdollProfile* profile = profileOf(index);
+
                 double radius = 0.05;
                 double length = 0.3;
                 if (profile != nullptr && body.body < profile->bodies.size())
@@ -182,12 +194,15 @@ namespace app
         }
 
         // Коллайдеры: форма из профиля (сфера, капсула, бокс).
-        if (settings.showColliders && profile != nullptr)
+        if (settings.showColliders)
         {
-            for (const ragdoll::DebugBody& body : data.bodies)
+            for (size_t index = 0; index < data.bodies.size(); ++index)
             {
-                if (body.body >= profile->bodies.size())
+                const ragdoll::DebugBody& body = data.bodies[index];
+                const ragdoll::RagdollProfile* profile = profileOf(index);
+                if (profile == nullptr || body.body >= profile->bodies.size())
                     continue;
+
                 const ragdoll::BodySettings& settingsBody = profile->bodies[body.body];
                 const ragdoll::ColliderSettings& collider = settingsBody.collider;
                 const osg::Vec3d center = body.transform.position
@@ -231,13 +246,16 @@ namespace app
             }
         }
 
-        // Центры масс: точка в мировый координате рамки тела.
-        if (settings.showMassCenters && profile != nullptr)
+        // Центры масс: точка в мировой координате рамки тела.
+        if (settings.showMassCenters)
         {
-            for (const ragdoll::DebugBody& body : data.bodies)
+            for (size_t index = 0; index < data.bodies.size(); ++index)
             {
-                if (body.body >= profile->bodies.size())
+                const ragdoll::DebugBody& body = data.bodies[index];
+                const ragdoll::RagdollProfile* profile = profileOf(index);
+                if (profile == nullptr || body.body >= profile->bodies.size())
                     continue;
+
                 const osg::Vec3d center = body.transform.position
                                         + body.transform.orientation
                                         * profile->bodies[body.body].centerOfMass;

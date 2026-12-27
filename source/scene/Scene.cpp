@@ -2,8 +2,14 @@
 
 #include <osg/Vec3d>
 
+#include <string>
+#include <utility>
+
 #if defined(SCENE3D_BUILD_RAGDOLL)
 #include "ragdoll/ragdollManager.h"
+#endif
+#if defined(SCENE3D_BUILD_ANIMATION)
+#include "animation/animationSkeleton.h"
 #endif
 
 namespace scene
@@ -13,73 +19,72 @@ namespace scene
         shutdown();
     }
 
-    bool Scene::addSkeleton(const char* file)
-    {
-        // Первая загрузка: то же, что loadSkeleton, но поколение остаётся 0
-        // (GUI v1.0 § 11.3.2).
-        if (!loadSkeleton(file))
-            return false;
-        generation_ = 0;
-        return true;
-    }
-
+#if defined(SCENE3D_BUILD_ANIMATION)
     bool Scene::loadSkeleton(const std::string& path, std::string* error)
     {
-        // Загрузка в отдельный объект: при ошибке текущий скелет, адаптер
-        // и источник анимации остаются нетронутыми (GUI v1.0 § 11.3.2).
+        // 1. Загрузка в отдельный объект (GUI v1.0 § 11.3.2): при ошибке текущий
+        //    скелет, адаптер и источник анимации остаются нетронутыми.
         auto skeleton = std::make_unique<skel::Skeleton>();
-        if (!skeleton->load(path.c_str()))
+        std::string reason;
+        if (!anim::loadSkeleton(path, *skeleton, reason))
         {
             if (error != nullptr)
-                *error = "не удалось загрузить скелет: " + path;
+                *error = reason;
             return false;
         }
 
-        // Экземпляры старого скелета уничтожаются до подмены: адаптер и
-        // скелет становятся недействительными (спецификация Ragdoll § 5.4).
+        // 2. Адаптер и источник анимации строятся для нового скелета до подмены:
+        //    bind-позы захватываются из только что загруженного файла.
+        SkeletonEntry entry;
+        entry.skeleton = std::move(skeleton);
 #if defined(SCENE3D_BUILD_RAGDOLL)
-        if (!skeletons_.empty() && skeletons_[0].adapter != nullptr && plugin_ != nullptr)
+        entry.adapter = ragdoll::createSkeletonAdapter(*entry.skeleton);
+        if (entry.adapter != nullptr)
+            entry.animation = std::make_unique<anim::AnimationSource>(
+                *entry.skeleton, *entry.adapter);
+#endif
+
+        // 3. Экземпляры старого скелета уничтожаются до подмены: адаптер и
+        //    скелет становятся недействительными (спецификация Ragdoll § 5.4, § 8.4).
+#if defined(SCENE3D_BUILD_RAGDOLL)
+        if (plugin_ != nullptr && !skeletons_.empty() && skeletons_[0].adapter != nullptr)
             plugin_->manager().destroyAllFor(*skeletons_[0].adapter);
 #endif
 
+        // 4. Подмена в порядке источник -> адаптер -> скелет: каждый прежний
+        //    объект уничтожается, пока скелет, на который он ссылается, ещё существует.
         if (skeletons_.empty())
         {
-            SkeletonEntry entry;
-            entry.skeleton = std::move(skeleton);
-#if defined(SCENE3D_BUILD_RAGDOLL)
-            // Адаптер создаётся сразу после загрузки: профиль проверяется против bind pose.
-            entry.adapter = ragdoll::createSkeletonAdapter(*entry.skeleton);
-#endif
-#if defined(SCENE3D_BUILD_ANIMATION) && defined(SCENE3D_BUILD_RAGDOLL)
-            if (entry.adapter != nullptr)
-                entry.animation = std::make_unique<anim::AnimationSource>(
-                    *entry.skeleton, *entry.adapter);
-#endif
             skeletons_.push_back(std::move(entry));
         }
         else
         {
-            SkeletonEntry& entry = skeletons_[0];
-            entry.skeleton = std::move(skeleton);
-#if defined(SCENE3D_BUILD_RAGDOLL)
-            entry.adapter = ragdoll::createSkeletonAdapter(*entry.skeleton);
-#endif
+            SkeletonEntry& current = skeletons_[0];
 #if defined(SCENE3D_BUILD_ANIMATION) && defined(SCENE3D_BUILD_RAGDOLL)
-            if (entry.adapter != nullptr)
-                entry.animation = std::make_unique<anim::AnimationSource>(
-                    *entry.skeleton, *entry.adapter);
+            current.animation = std::move(entry.animation);
 #endif
+#if defined(SCENE3D_BUILD_RAGDOLL)
+            current.adapter = std::move(entry.adapter);
+#endif
+            current.skeleton = std::move(entry.skeleton);
         }
 
+        // 5. Путь и поколение.
         skeletonPath_ = path;
         ++generation_;
+        if (error != nullptr)
+            error->clear();
         return true;
     }
 
-#if defined(SCENE3D_BUILD_ANIMATION)
     anim::AnimationSource* Scene::animationSource()
     {
+#if defined(SCENE3D_BUILD_RAGDOLL)
         return skeletons_.empty() ? nullptr : skeletons_[0].animation.get();
+#else
+        // Без плагина Ragdoll нет адаптера, на котором построен источник.
+        return nullptr;
+#endif
     }
 #endif
 

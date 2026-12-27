@@ -76,7 +76,7 @@ TEST_F(TypeVFixture, ProfileLoadsForTypeV)
     EXPECT_DOUBLE_EQ(profile.world.totalMass, 80.0);
     EXPECT_DOUBLE_EQ(profile.world.gravity[1], -9.81);
     EXPECT_NEAR(profile.world.fixedTimestep, 1.0 / 60.0, 1.0e-7);
-    EXPECT_EQ(profile.world.substeps, 2);
+    EXPECT_EQ(profile.world.substeps, 8);
     EXPECT_EQ(profile.world.maxStepsPerFrame, 5);
     EXPECT_DOUBLE_EQ(profile.world.stabilization.confirmationTime, 0.5);
     EXPECT_DOUBLE_EQ(profile.world.stabilization.maxActiveTime, 30.0);
@@ -161,6 +161,34 @@ TEST_F(TypeVFixture, BodyFramesComeFromBindPose)
 
     EXPECT_EQ(profile.bodies[profile.bodyIndex("Pelvis")].frame, ragdoll::BodyFrame::BindWorld);
     EXPECT_EQ(profile.bodies[profile.bodyIndex("UpperArm_L")].frame, ragdoll::BodyFrame::Segment);
+}
+
+TEST_F(TypeVFixture, BindPoseFramesMatchTheAdapterPose)
+{
+    // Рамки тел профиля в bind pose (§ 10.4, § 13.3) --- те же, что читает адаптер
+    // скелета в bind pose: по ним строится фильтр self-collision и рамки суставных
+    // ограничений. Регрессия: ориентация вычислялась в перепутанном порядке
+    // сомножителей (q_world_bone * inverse(boneToBody) вместо inverse(boneToBody) * q_world_bone
+    // в столбцовой записи) и получалась повёрнутой относительно рамки тела.
+    ASSERT_EQ(profile.bindPose.size(), profile.bodies.size());
+
+    const ragdoll::SkeletonPose pose = adapter->readPose();
+    ASSERT_EQ(pose.size(), profile.bindPose.size());
+    for (size_t index = 0; index < profile.bodies.size(); ++index)
+    {
+        const ragdoll::BodySettings& body = profile.bodies[index];
+        SCOPED_TRACE(body.id);
+        EXPECT_NEAR((profile.bindPose[index].position - pose[index].position).length(), 0.0, 1.0e-12);
+        EXPECT_NEAR(test::rotationBetween(profile.bindPose[index].orientation, pose[index].orientation),
+                    0.0, 1.0e-9);
+
+        // Ось Y рамки segment направлена вдоль сегмента, рамка bindWorld --- оси мира.
+        if (body.frame == ragdoll::BodyFrame::BindWorld)
+            EXPECT_NEAR(test::rotationBetween(profile.bindPose[index].orientation, osg::Quatd()), 0.0, 1.0e-9);
+        else
+            EXPECT_NEAR(((profile.bindPose[index].orientation * osg::Vec3d(0.0, 1.0, 0.0)) - body.segment).length(),
+                        0.0, 1.0e-9);
+    }
 }
 
 TEST_F(TypeVFixture, JointAxesAreAnatomical)
