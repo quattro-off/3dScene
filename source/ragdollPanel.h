@@ -109,6 +109,12 @@ namespace app
         void drawEnvironment();
         void drawVisualization();
         void drawStats(ragdoll::RagdollManager& manager);
+#if !defined(SCENE3D_BUILD_ANIMATION)
+        // Загрузка скелета на вкладке Ragdoll: работает, когда вкладки Animation
+        // нет (SCENE3D_BUILD_ANIMATION=OFF) --- плагину Ragdoll нужен скелет.
+        void drawSkeleton();
+        void scanSkeletonFiles();
+#endif
 
         // Список экземпляров UI — из менеджера: новые handle получают имена,
         // исчезнувшие убираются, пропавшее выделение снимается.
@@ -129,7 +135,12 @@ namespace app
 
         UiState ui_;
         scene::Scene& host_;
+        const std::string dataDirectory_;
         const std::string profilesDirectory_;
+#if !defined(SCENE3D_BUILD_ANIMATION)
+        std::vector<std::string> skeletonFiles_;   // *.xml каталога текущего скелета
+        int skeletonChoice_ = 0;
+#endif
 
         ragdoll::RagdollProfile profile_{};
         bool profileLoaded_ = false;

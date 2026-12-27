@@ -349,20 +349,35 @@ TEST_F(TypeVFixture, RejectsNotANumber)
     EXPECT_NE(error.find("fixedTimestep"), std::string::npos) << error;
 }
 
-TEST_F(TypeVFixture, RejectsSkeletonOutsideBindPose)
+TEST_F(TypeVFixture, LoadsProfileForSkeletonOutsideBindPose)
 {
-    // Профиль загружается для только что загруженного скелета.
+    // Значения профиля выводятся из bind pose, зафиксированной адаптером при
+    // создании, а не из текущей позы: профиль загружается и после того, как
+    // Ragdoll или источник позы записали в скелет другую позу, --- и совпадает
+    // с профилем для скелета в bind pose.
     skel::Skeleton moved;
     ASSERT_TRUE(moved.load(test::skeletonPath()));
     std::unique_ptr<ragdoll::SkeletonAdapter> movedAdapter = ragdoll::createSkeletonAdapter(moved);
     ASSERT_NE(movedAdapter, nullptr);
     moved.bones[6]->set_orientation(osg::Quatd(0.3, osg::Vec3d(0.0, 1.0, 0.0)));
+    moved.world_root_position += osg::Vec3d(1.0, -0.5, 2.0);
 
-    ragdoll::RagdollProfile rejected;
+    ragdoll::RagdollProfile posed;
     std::string error;
-    EXPECT_FALSE(ragdoll::loadRagdollProfile(test::profilePathText(), *movedAdapter, rejected, error));
-    EXPECT_NE(error.find("bind pose"), std::string::npos) << error;
-    EXPECT_TRUE(rejected.bodies.empty());
+    ASSERT_TRUE(ragdoll::loadRagdollProfile(test::profilePathText(), *movedAdapter, posed, error)) << error;
+
+    ragdoll::RagdollProfile reference;
+    std::string report;
+    ASSERT_TRUE(ragdoll::loadRagdollProfile(test::profilePathText(), *adapter, reference, error, &report)) << error;
+    ASSERT_EQ(posed.bodies.size(), reference.bodies.size());
+    for (size_t body = 0; body < posed.bodies.size(); ++body)
+    {
+        EXPECT_DOUBLE_EQ(posed.bodies[body].segmentLength, reference.bodies[body].segmentLength) << body;
+        EXPECT_EQ(posed.bodies[body].segment, reference.bodies[body].segment) << body;
+        EXPECT_EQ(posed.bodies[body].centerOfMass, reference.bodies[body].centerOfMass) << body;
+        EXPECT_TRUE(test::rotationBetween(posed.bodies[body].boneToBody, reference.bodies[body].boneToBody) < 1e-12)
+            << body;
+    }
 }
 
 TEST_F(TypeVFixture, MassStabilizationRaisesLightBodies)

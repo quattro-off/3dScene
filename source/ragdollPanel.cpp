@@ -3,6 +3,7 @@
 #include "imgui.h"
 
 #include "scene/Scene.h"
+#include "panelLayout.h"
 #include "ragdoll/iRagdollPlugin.h"
 #include "ragdoll/ragdollInstance.h"
 #include "ragdoll/ragdollManager.h"
@@ -26,7 +27,11 @@ namespace app
         // когда каталог данных не задан (приложение запускается из build-каталога).
         constexpr const char* kProfilesDir = "../plugins/ragdoll/profiles";
 
+#if defined(SCENE3D_BUILD_ANIMATION)
         constexpr const char* kNoSkeleton = "Сначала загрузите скелет на вкладке Animation";
+#else
+        constexpr const char* kNoSkeleton = "Сначала загрузите скелет (секция «Скелет»)";
+#endif
 
         // Направления силы (спецификация GUI v1.0 § 7.1): мировые оси.
         constexpr const char* kDirectionLabels[] = {
@@ -59,11 +64,97 @@ namespace app
 
     RagdollPanel::RagdollPanel(scene::Scene& host, const std::string& dataDirectory)
         : host_(host),
+          dataDirectory_(dataDirectory),
           profilesDirectory_(dataDirectory.empty()
                                  ? std::string(kProfilesDir)
                                  : (std::filesystem::path(dataDirectory) / kProfilesSubdir).string())
     {
+#if !defined(SCENE3D_BUILD_ANIMATION)
+        scanSkeletonFiles();
+#endif
     }
+
+#if !defined(SCENE3D_BUILD_ANIMATION)
+    void RagdollPanel::scanSkeletonFiles()
+    {
+        skeletonFiles_.clear();
+
+        // Каталог текущего файла скелета, а пока скелета нет --- каталог данных.
+        const std::string current = host_.skeletonPath();
+        const std::filesystem::path directory =
+            !current.empty() ? std::filesystem::path(current).parent_path()
+            : std::filesystem::path(dataDirectory_.empty() ? "." : dataDirectory_);
+        std::error_code ec;
+        if (std::filesystem::is_directory(directory, ec))
+        {
+            for (const auto& entry : std::filesystem::directory_iterator(directory, ec))
+            {
+                if (entry.is_regular_file(ec) && entry.path().extension() == ".xml")
+                    skeletonFiles_.push_back(entry.path().string());
+            }
+        }
+        std::sort(skeletonFiles_.begin(), skeletonFiles_.end());
+
+        // По умолчанию --- skeleton.xml.
+        skeletonChoice_ = 0;
+        for (int index = 0; index < static_cast<int>(skeletonFiles_.size()); ++index)
+        {
+            if (basename(skeletonFiles_[index]) == "skeleton.xml")
+            {
+                skeletonChoice_ = index;
+                break;
+            }
+        }
+    }
+
+    void RagdollPanel::drawSkeleton()
+    {
+        skel::Skeleton* skeleton = host_.skeletonCount() > 0 ? host_.skeleton(0) : nullptr;
+        if (skeleton != nullptr)
+        {
+            ImGui::Text("%s · костей: %zu", basename(host_.skeletonPath()).c_str(),
+                        skeleton->bones.size());
+        }
+
+        const std::string previewName =
+            skeletonChoice_ < static_cast<int>(skeletonFiles_.size())
+                ? basename(skeletonFiles_[skeletonChoice_])
+                : std::string("-");
+        ImGui::BeginDisabled(skeletonFiles_.empty());
+        if (ImGui::BeginCombo("##skeleton", previewName.c_str()))
+        {
+            for (int index = 0; index < static_cast<int>(skeletonFiles_.size()); ++index)
+            {
+                if (ImGui::Selectable(basename(skeletonFiles_[index]).c_str(),
+                                      skeletonChoice_ == index))
+                    skeletonChoice_ = index;
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+
+        if (skeletonFiles_.empty())
+            layout::TextWrappedDisabled("Файлы скелета (*.xml) не найдены в каталоге данных приложения");
+
+        ImGui::BeginDisabled(skeletonFiles_.empty());
+        if (ImGui::Button("Загрузить скелет..."))
+        {
+            std::string error;
+            if (host_.loadSkeleton(skeletonFiles_[skeletonChoice_], &error))
+                ui_.statusLine = "Скелет загружен: " + basename(host_.skeletonPath());
+            else
+                ui_.statusLine = error;
+            scanSkeletonFiles();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Обновить список"))
+        {
+            scanSkeletonFiles();
+            ui_.statusLine = "Файлов скелета в каталоге: " + std::to_string(skeletonFiles_.size());
+        }
+    }
+#endif
 
     ragdoll::InstanceState RagdollPanel::stateOf(ragdoll::RagdollManager& manager,
                                                  ragdoll::RagdollHandle handle)
@@ -340,6 +431,10 @@ namespace app
 
     void RagdollPanel::drawSections(ragdoll::RagdollManager& manager)
     {
+#if !defined(SCENE3D_BUILD_ANIMATION)
+        if (ImGui::CollapsingHeader("Скелет", ImGuiTreeNodeFlags_DefaultOpen))
+            drawSkeleton();
+#endif
         if (ImGui::CollapsingHeader("Состояние системы", ImGuiTreeNodeFlags_DefaultOpen))
             drawSystem(manager);
         if (ImGui::CollapsingHeader("Экземпляры", ImGuiTreeNodeFlags_DefaultOpen))
@@ -382,7 +477,7 @@ namespace app
             ImGui::PopStyleColor();
         }
         if (!ui_.statusLine.empty())
-            ImGui::TextDisabled("%s", ui_.statusLine.c_str());
+            layout::TextWrappedDisabled(ui_.statusLine.c_str());
     }
 
     void RagdollPanel::drawInstances(ragdoll::RagdollManager& manager)
@@ -407,7 +502,7 @@ namespace app
             }
         }
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        layout::SameLineIfFits("Активировать");
 
         const ragdoll::RagdollHandle handle = ui_.selected;
         const ragdoll::RagdollInstance* selected =
@@ -425,7 +520,7 @@ namespace app
                                   : manager.lastError();
         }
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        layout::SameLineIfFits("Удалить");
 
         ImGui::BeginDisabled(selected == nullptr);
         if (ImGui::Button("Удалить"))
@@ -437,13 +532,13 @@ namespace app
         ImGui::EndDisabled();
 
         if (adapter == nullptr)
-            ImGui::TextDisabled("%s", kNoSkeleton);
+            layout::TextWrappedDisabled(kNoSkeleton);
         else if (!noInstances)
-            ImGui::TextDisabled("Экземпляр уже существует: один скелет — один экземпляр.");
+            layout::TextWrappedDisabled("Экземпляр уже существует: один скелет — один экземпляр.");
         else if (!profileLoaded_)
-            ImGui::TextDisabled("Экземпляров нет. Загрузите профиль и нажмите «Создать».");
+            layout::TextWrappedDisabled("Экземпляров нет. Загрузите профиль и нажмите «Создать».");
         else
-            ImGui::TextDisabled("Экземпляров нет. Нажмите «Создать».");
+            layout::TextWrappedDisabled("Экземпляров нет. Нажмите «Создать».");
 
         for (const InstanceInfo& info : ui_.instances)
         {
@@ -500,7 +595,7 @@ namespace app
         if (ImGui::Button("Загрузить..."))
             loadSelectedProfile();
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        layout::SameLineIfFits("Обновить список");
 
         // Список пересканируется по требованию (файлы добавлены в каталог).
         if (ImGui::Button("Обновить список"))
@@ -508,7 +603,7 @@ namespace app
             scanProfiles();
             ui_.statusLine = "Профилей в каталоге: " + std::to_string(ui_.profileFiles.size());
         }
-        ImGui::SameLine();
+        layout::SameLineIfFits("Редактировать...");
 
         ImGui::BeginDisabled(ui_.loadedPath.empty());
         if (ImGui::Button("Редактировать..."))
@@ -516,7 +611,7 @@ namespace app
         ImGui::EndDisabled();
 
         if (host_.skeletonAdapter(0) == nullptr)
-            ImGui::TextDisabled("%s", kNoSkeleton);
+            layout::TextWrappedDisabled(kNoSkeleton);
         if (ui_.profileFiles.empty())
             ImGui::TextDisabled("Профилей нет в каталоге %s", profilesDirectory_.c_str());
 
@@ -525,7 +620,7 @@ namespace app
         ImGui::BeginDisabled(true);
         ImGui::Button("Сохранить...");
         ImGui::EndDisabled();
-        ImGui::TextDisabled("Правка — во внешнем редакторе; сохранение выполняет он.");
+        layout::TextWrappedDisabled("Правка — во внешнем редакторе; сохранение выполняет он.");
     }
 
     void RagdollPanel::drawControl(ragdoll::RagdollManager& manager)
@@ -547,7 +642,10 @@ namespace app
         // Тело по умолчанию — корневое тело профиля выбранного экземпляра.
         const std::size_t root = selected != nullptr ? rootBodyId(selected->profile()) : 0;
 
+        // Подпись слева, поле фиксированной ширины: на узкой панели поле не
+        // уезжает за правый край. Кнопки переносятся, если не помещаются.
         ImGui::BeginDisabled(!active);
+        layout::LabelAndItemWidth("Направление", 0.6f, 140.0f);
         if (ImGui::BeginCombo("##direction", kDirectionLabels[ui_.forceDirection]))
         {
             for (int index = 0; index < kDirectionCount; ++index)
@@ -558,11 +656,11 @@ namespace app
             }
             ImGui::EndCombo();
         }
-        ImGui::SameLine();
         // Пределы DragScalar передаются указателями (const void*).
         const double magnitudeMin = 0.0;
         const double magnitudeMax = 10000.0;
-        ImGui::DragScalar("Магнитуда", ImGuiDataType_Double, &ui_.forceMagnitude,
+        layout::LabelAndItemWidth("Величина, Н", 0.6f, 140.0f);
+        ImGui::DragScalar("##magnitude", ImGuiDataType_Double, &ui_.forceMagnitude,
                           1.0, &magnitudeMin, &magnitudeMax, "%.1f");
         if (ImGui::Button("Применить"))
         {
@@ -573,7 +671,7 @@ namespace app
                                   ? std::string("Экземпляр не в состоянии Active")
                                   : manager.lastError();
         }
-        ImGui::SameLine();
+        layout::SameLineIfFits("Импульс");
         if (ImGui::Button("Импульс"))
         {
             const osg::Vec3d impulse = kDirectionVectors[ui_.forceDirection]
@@ -586,17 +684,17 @@ namespace app
         ImGui::EndDisabled();
 
         if (selected == nullptr || !active)
-            ImGui::TextDisabled("(выберите экземпляр в состоянии Active)");
+            layout::TextWrappedDisabled("(выберите экземпляр в состоянии Active)");
 
         ImGui::BeginDisabled(!anyActive);
         if (ImGui::Button("Выполнить"))
             handoverToAnimation(manager);
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        layout::SameLineIfFits("Переход в анимацию");
         if (!anyActive)
-            ImGui::TextDisabled("Переход в анимацию (§ 16.3)");
+            layout::TextWrappedDisabled("Переход в анимацию (§ 16.3)");
         else
-            ImGui::TextDisabled("поза тел записывается в скелет");
+            layout::TextWrappedDisabled("поза тел записывается в скелет");
     }
 
     void RagdollPanel::drawEnvironment()
@@ -606,7 +704,7 @@ namespace app
         ImGui::BeginDisabled(true);
         ImGui::Button("Перейти к редактированию...");
         ImGui::EndDisabled();
-        ImGui::TextDisabled("Статические тела создаётся другим плагином сцены.");
+        layout::TextWrappedDisabled("Статические тела создаётся другим плагином сцены.");
     }
 
     void RagdollPanel::drawVisualization()

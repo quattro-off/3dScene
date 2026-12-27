@@ -3,6 +3,7 @@
 #include <ed/string.h>
 #include <ed/unordered_map.h>
 #include <ed/vector.h>
+#include <string>
 #include "bone.h"
 
 
@@ -14,6 +15,9 @@ namespace osg
 
 namespace skel
 {
+
+    class Skeleton;
+
 
 /* ------------------------------------------------------------------
  *  Skeleton – основной класс иерархии скелета.
@@ -67,5 +71,11 @@ private:
 
 
 
+
+
+    // Загружает скелет из COLLADA-файла в новый пустой объект. false --- файл не
+    // прочитан, структура некорректна или есть нечисловые данные: текст причины в
+    // error, skeleton пуст и его следует отбросить.
+    bool loadSkeletonFile(const char* file_name, Skeleton& skeleton, std::string& error);
 
 } // namespace osg

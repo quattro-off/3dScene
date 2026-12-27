@@ -40,6 +40,7 @@ public:
 	}
 
     void deallocate(T* p, size_type num){
+        ++num;
 		free(p);
     }
 }; // class allocator_base

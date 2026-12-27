@@ -163,9 +163,9 @@ endif()
 # animation_core с открытыми заголовками; реализована только загрузка скелета
 # (anim::loadSkeleton), остальное — заглушки с TODO. Не зависит от ImGui,
 # OpenGL и Jolt. AnimationSource принимает SkeletonAdapter плагина Ragdoll,
-# поэтому хост создаёт источник только вместе с ним. Загрузить скелет в
-# приложение может только эта подсистема: при SCENE3D_BUILD_ANIMATION=OFF
-# сцена остаётся пустой (вкладка Animation рисуется заглушкой).
+# поэтому хост создаёт источник только вместе с ним. Сам разбор файла скелета
+# живёт в ядре (skel::loadSkeletonFile): без этой подсистемы скелет загружает
+# вкладка Ragdoll, а вкладка Animation рисуется заглушкой.
 if(SCENE3D_BUILD_ANIMATION)
     add_library(animation_core STATIC
         plugins/animation/src/animationSkeleton.cpp

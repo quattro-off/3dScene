@@ -8,9 +8,6 @@
 #if defined(SCENE3D_BUILD_RAGDOLL)
 #include "ragdoll/ragdollManager.h"
 #endif
-#if defined(SCENE3D_BUILD_ANIMATION)
-#include "animation/animationSkeleton.h"
-#endif
 
 namespace scene
 {
@@ -19,14 +16,14 @@ namespace scene
         shutdown();
     }
 
-#if defined(SCENE3D_BUILD_ANIMATION)
     bool Scene::loadSkeleton(const std::string& path, std::string* error)
     {
         // 1. Загрузка в отдельный объект (GUI v1.0 § 11.3.2): при ошибке текущий
-        //    скелет, адаптер и источник анимации остаются нетронутыми.
+        //    скелет, адаптер и источник анимации остаются нетронутыми. Скелет
+        //    загружает ядро проекта — независимо от подсистемы анимации.
         auto skeleton = std::make_unique<skel::Skeleton>();
         std::string reason;
-        if (!anim::loadSkeleton(path, *skeleton, reason))
+        if (!skel::loadSkeletonFile(path.c_str(), *skeleton, reason))
         {
             if (error != nullptr)
                 *error = reason;
@@ -39,9 +36,11 @@ namespace scene
         entry.skeleton = std::move(skeleton);
 #if defined(SCENE3D_BUILD_RAGDOLL)
         entry.adapter = ragdoll::createSkeletonAdapter(*entry.skeleton);
+#if defined(SCENE3D_BUILD_ANIMATION)
         if (entry.adapter != nullptr)
             entry.animation = std::make_unique<anim::AnimationSource>(
                 *entry.skeleton, *entry.adapter);
+#endif
 #endif
 
         // 3. Экземпляры старого скелета уничтожаются до подмены: адаптер и
@@ -77,6 +76,7 @@ namespace scene
         return true;
     }
 
+#if defined(SCENE3D_BUILD_ANIMATION)
     anim::AnimationSource* Scene::animationSource()
     {
 #if defined(SCENE3D_BUILD_RAGDOLL)

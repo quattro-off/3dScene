@@ -9,6 +9,54 @@
 
 using namespace skel;
 
+namespace
+{
+    // Длина и ориентация кости и всех её потомков конечны.
+    bool bonesAreFinite(const Bone& bone)
+    {
+        if (!osg::isFinite(bone.get_length()) || !osg::isValid(bone.get_orientation()))
+            return false;
+        for (const Bone& child : bone.get_child())
+            if (!bonesAreFinite(child))
+                return false;
+        return true;
+    }
+}
+
+bool skel::loadSkeletonFile(const char* file_name, Skeleton& skeleton, std::string& error)
+{
+    if (file_name == nullptr || file_name[0] == '\0')
+    {
+        error = "не задан путь к файлу скелета";
+        return false;
+    }
+
+    // load() при ошибке оставляет скелет пустым.
+    if (!skeleton.load(ed::string(file_name)))
+    {
+        error = std::string("не удалось загрузить скелет: ") + file_name
+              + " (файл не прочитан или не является COLLADA-сценой с костями)";
+        return false;
+    }
+
+    if (skeleton.bones.empty() || !osg::isFinite(skeleton.world_root_position)
+        || !bonesAreFinite(skeleton.skeleton))
+    {
+        // Нечисловые данные не должны попасть в прямую кинематику и физику:
+        // объект остаётся пустым, как и при любой другой ошибке.
+        skeleton.bones.clear();
+        skeleton.bone_names.clear();
+        skeleton.chains.clear();
+        skeleton.skeleton = Bone{};
+        error = std::string("скелет некорректен: ") + file_name
+              + " (нет костей или встречаются нечисловые данные)";
+        return false;
+    }
+
+    error.clear();
+    return true;
+}
+
 /* ------------------------------------------------------------------
  *  Загрузка скелета из COLLADA‑файла.
  * ------------------------------------------------------------------*/

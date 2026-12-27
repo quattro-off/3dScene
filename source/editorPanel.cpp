@@ -1,7 +1,9 @@
 #include "editorPanel.h"
 
 #include "scene/Scene.h"
+#include "panelLayout.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 
 #if defined(SCENE3D_BUILD_RAGDOLL)
 #include "ragdollPanel.h"
@@ -33,12 +35,12 @@ namespace app
 
         // Правый док-панель (GUI § 3): ширина настраивается пользователем
         // ручкой изменения размера, панель прижата к правому краю экрана;
-        // минимум по ширине зажат.
+        // минимум по ширине зажат (panelLayout.h).
         const ImGuiIO& io = ImGui::GetIO();
         const float scale = io.DisplayFramebufferScale.x;
         const float defaultWidth = 360.0f * scale;
-        const float minWidth = 260.0f * scale;
         const ImVec2 work = ImGui::GetMainViewport()->Size;
+        const float minWidth = ImMin(layout::kPanelMinWidth * scale, work.x * 0.6f);
 
         const float width = panelWidth_ > 0.0f ? panelWidth_ : defaultWidth;
         ImGui::SetNextWindowPos(ImVec2(work.x - width, 0.0f), ImGuiCond_Always);
@@ -66,7 +68,7 @@ namespace app
                 else
                     ImGui::TextDisabled("Подсистема анимации не собрана.");
 #else
-                ImGui::TextDisabled("Подсистема анимации не собрана: загрузить скелет нельзя.");
+                ImGui::TextDisabled("Подсистема анимации не собрана. Скелет загружается на вкладке Ragdoll.");
 #endif
                 ImGui::EndTabItem();
             }

@@ -4,10 +4,10 @@
 // реализует ragdoll::IRagdollScene. Scene::update(deltaTime) — единственная точка,
 // из которой вызывается физика; вне её позы скелетов меняет только источник позы.
 //
-// На старте сцена пуста: скелет не загружается автоматически. Загрузить скелет
-// может только подсистема анимации (anim::loadSkeleton) через вкладку Animation
-// (спецификация GUI v1.0 § 11.3), поэтому loadSkeleton существует только при
-// SCENE3D_BUILD_ANIMATION; без неё сцена остаётся без скелета.
+// На старте сцена пуста: скелет не загружается автоматически. Его загружает
+// loadSkeleton(path, error) — из редактора (вкладка Animation, а без подсистемы
+// анимации — вкладка Ragdoll) или кодом хоста. Скелет не зависит от
+// SCENE3D_BUILD_ANIMATION: плагин Ragdoll работает, когда скелет есть.
 //
 // Сборка без плагина (SCENE3D_BUILD_RAGDOLL=OFF): класс остаётся владельцем
 // скелетов, методы плагина — пустые, поведение приложения не меняется.
@@ -45,14 +45,12 @@ namespace scene
         Scene(const Scene&) = delete;
         Scene& operator=(const Scene&) = delete;
 
-#if defined(SCENE3D_BUILD_ANIMATION)
         // Загружает скелет файлом path и заменяет им текущий (GUI v1.0 § 11.3.2):
         // грузит в отдельный объект (при ошибке сцена остаётся прежней, текст
         // причины — в error), уничтожает экземпляры старого скелета, подменяет
         // скелет, адаптер и AnimationSource (bind-позы захватываются заново)
         // и увеличивает поколение.
         bool loadSkeleton(const std::string& path, std::string* error = nullptr);
-#endif
 
         // Путь текущего файла скелета; пуст, пока скелет не загружен.
         const std::string& skeletonPath() const { return skeletonPath_; }
@@ -62,8 +60,8 @@ namespace scene
         size_t skeletonGeneration() const { return generation_; }
 
 #if defined(SCENE3D_BUILD_ANIMATION)
-        // Источник анимации текущего скелета; nullptr — скелета нет или подсистема
-        // недоступна (скелет без адаптера Ragdoll — плагин не собран).
+        // Источник анимации текущего скелета; nullptr — скелета нет, не собран
+        // плагин Ragdoll (источник построен на адаптере) или подсистема анимации.
         anim::AnimationSource* animationSource();
 #endif
 

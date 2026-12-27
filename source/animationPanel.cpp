@@ -7,6 +7,7 @@
 #include <string>
 
 #include "scene/Scene.h"
+#include "panelLayout.h"
 #include "skeleton.h"
 #include "animation/animationSource.h"
 
@@ -270,7 +271,7 @@ namespace app
         if (skeleton == nullptr)
         {
             // Сцена пуста: скелет загружается только здесь — подсистемой анимации.
-            ImGui::TextDisabled("Скелет не загружен");
+            layout::TextWrappedDisabled("Скелет не загружен");
         }
         else
         {
@@ -301,8 +302,10 @@ namespace app
 
         if (ui_.skeletonFiles.empty())
         {
-            ImGui::TextDisabled("В каталоге %s нет файлов *.xml",
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("В каталоге %s нет файлов *.xml",
                                 ui_.skeletonDirectory.c_str());
+            ImGui::PopStyleColor();
             if (ImGui::Button("Обновить список"))
             {
                 scanSkeletonFiles(host);
@@ -317,13 +320,13 @@ namespace app
         if (ImGui::Button("Загрузить скелет..."))
             loadSkeletonFile(host, ui_.skeletonFiles[ui_.skeletonChoice]);
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        layout::SameLineIfFits("Перезагрузить");
 
         ImGui::BeginDisabled(ragdollActive || skeleton == nullptr);
         if (ImGui::Button("Перезагрузить"))
             loadSkeletonFile(host, host.skeletonPath());
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        layout::SameLineIfFits("Обновить список");
 
         // Список пересканируется по требованию (файлы добавлены в каталог).
         if (ImGui::Button("Обновить список"))
@@ -332,7 +335,7 @@ namespace app
             ui_.statusLine = "Файлов скелета в каталоге: "
                            + std::to_string(ui_.skeletonFiles.size());
         }
-        ImGui::SameLine();
+        layout::SameLineIfFits("Bind pose");
 
         anim::AnimationSource* source = host.animationSource();
         ImGui::BeginDisabled(ragdollActive || source == nullptr);
@@ -344,11 +347,11 @@ namespace app
         ImGui::EndDisabled();
 
         if (!ui_.statusLine.empty())
-            ImGui::TextDisabled("%s", ui_.statusLine.c_str());
+            layout::TextWrappedDisabled(ui_.statusLine.c_str());
 
         if (skeleton != nullptr)
         {
-            ImGui::TextDisabled("Дерево костей:");
+            layout::TextWrappedDisabled("Дерево костей:");
             drawBoneTree(skeleton->skeleton);
         }
     }
@@ -360,7 +363,7 @@ namespace app
         ImGui::BeginDisabled(true);
         ImGui::Button("Загрузить анимации...");
         ImGui::EndDisabled();
-        ImGui::TextDisabled("Не реализовано: плагин анимации собран как шаблон.");
+        layout::TextWrappedDisabled("Не реализовано: плагин анимации собран как шаблон.");
     }
 
     void AnimationPanel::drawPlaybackSection(scene::Scene& host)
@@ -371,9 +374,9 @@ namespace app
         // пускать нечего. Время и длительность — реальные значения плеера.
         ImGui::BeginDisabled(true);
         ImGui::Button("Пуск");
-        ImGui::SameLine();
+        layout::SameLineIfFits("Пауза");
         ImGui::Button("Пауза");
-        ImGui::SameLine();
+        layout::SameLineIfFits("Стоп");
         ImGui::Button("Стоп");
         ImGui::EndDisabled();
 
@@ -394,7 +397,7 @@ namespace app
                                 &timeMin, &duration, "%.2f с");
         ImGui::EndDisabled();
         ImGui::Text("Время: %.2f / %.2f с", time, duration);
-        ImGui::TextDisabled("Не реализовано: плагин анимации собран как шаблон.");
+        layout::TextWrappedDisabled("Не реализовано: плагин анимации собран как шаблон.");
 
         // Запустить Ragdoll: симуляция из текущей позы скелета (GUI § 11.5;
         // публичного API плагина достаточно) — переход к плагину Ragdoll, работает.
@@ -438,16 +441,16 @@ namespace app
         else if (ragdollPanel_ == nullptr || !ragdollPanel_->hasProfile())
             hint = "Загрузите профиль на вкладке Ragdoll";
         if (hint != nullptr)
-            ImGui::TextDisabled("%s", hint);
+            layout::TextWrappedDisabled(hint);
 #else
         ImGui::BeginDisabled(true);
         ImGui::Button("Запустить Ragdoll");
         ImGui::EndDisabled();
-        ImGui::TextDisabled("Плагин Ragdoll не собран");
+        layout::TextWrappedDisabled("Плагин Ragdoll не собран");
 #endif
 
         if (!ui_.statusLine.empty())
-            ImGui::TextDisabled("%s", ui_.statusLine.c_str());
+            layout::TextWrappedDisabled(ui_.statusLine.c_str());
     }
 
     void AnimationPanel::drawPoseSection(scene::Scene& host)
@@ -472,10 +475,10 @@ namespace app
         }
         else
         {
-            ImGui::TextDisabled("Линейная скорость:  —");
+            layout::TextWrappedDisabled("Линейная скорость:  —");
         }
         if (!ragdollActive)
-            ImGui::TextDisabled("Скорость показывается в режиме Ragdoll.");
+            layout::TextWrappedDisabled("Скорость показывается в режиме Ragdoll.");
     }
 
 #if defined(SCENE3D_GUI_TESTS)

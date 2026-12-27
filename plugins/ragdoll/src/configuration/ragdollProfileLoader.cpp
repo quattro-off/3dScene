@@ -39,8 +39,6 @@ namespace ragdoll
         constexpr double maxHeight = 2.5;
         // Допуск отклонения текущей позы скелета от bind pose: метры и единица минус
         // модуль скалярного произведения кватернионов.
-        constexpr double bindPositionTolerance = 1.0e-6;
-        constexpr double bindOrientationTolerance = 1.0e-9;
         // Минимальная длина сегмента, для которой ещё определяются рамка и оси.
         constexpr double minimumSegmentLength = 1.0e-4;
 
@@ -514,23 +512,16 @@ namespace ragdoll
 
         bool deriveFromBindPose(RagdollProfile& profile, const SkeletonAdapter& skeleton, std::string& error)
         {
-            // Скелет --- только что загруженный: текущая поза совпадает с bind pose адаптера.
-            BodyTransform now;
+            // Источник значений --- bind pose, зафиксированная адаптером при создании.
+            // Текущая поза скелета не важна: профиль можно загрузить и после того,
+            // как Ragdoll или источник позы записали в скелет другую позу.
             BodyTransform bind;
             double minY = std::numeric_limits<double>::infinity();
             double maxY = -std::numeric_limits<double>::infinity();
             for (uint32_t bone = 0; bone < skeleton.boneCount(); ++bone)
             {
-                if (!skeleton.boneTransform(bone, now) || !skeleton.bindBoneTransform(bone, bind))
+                if (!skeleton.bindBoneTransform(bone, bind))
                     return fail(error, "cannot read bone transforms of the skeleton");
-                const double dot = std::abs(now.orientation[0] * bind.orientation[0] +
-                                             now.orientation[1] * bind.orientation[1] +
-                                             now.orientation[2] * bind.orientation[2] +
-                                             now.orientation[3] * bind.orientation[3]);
-                if ((now.position - bind.position).length() > bindPositionTolerance ||
-                    1.0 - dot > bindOrientationTolerance)
-                    return fail(error, "the skeleton is not in bind pose (bone " + std::to_string(bone) +
-                                       " differs from the pose at adapter creation); load the profile for a freshly loaded skeleton");
                 minY = std::min(minY, bind.position[1]);
                 maxY = std::max(maxY, bind.position[1]);
             }
