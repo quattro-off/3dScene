@@ -4,6 +4,7 @@
 
 #if defined(SCENE3D_BUILD_CHARACTER)
 // Цикл игрока: персонаж и камера модуля character (CMake: SCENE3D_BUILD_CHARACTER).
+#include "cameraStatus.h"
 #include "Collision.h"
 #include "drawCharacter.h"
 #include "playerCamera.h"
@@ -11,8 +12,9 @@
 
 namespace
 {
-    const char* const  kHint = "WASD: walk | hold RMB: look | wheel: orbit zoom | 1 first person, 2 third person, "
-                               "3 orbit, 4 free camera (WASD/QE) | Shift: aim | R: rifle | T: teleport";
+    const char* const  kHint = "WASD: walk, Space: run, Ctrl: sprint, C: crouch, X: prone | hold RMB: look | "
+                               "wheel: orbit zoom | 1 first person, 2 third person, 3 orbit, 4 free camera (WASD/QE) | "
+                               "Shift: aim | R: rifle | T: teleport";
 
     // Препятствия для камеры: пол y = 0 - бесконечная плоскость.
     double      cast_floor(const osg::Vec3d& _from, const osg::Vec3d& _to, double _radius)
@@ -46,6 +48,9 @@ namespace
         character::Player& player = *created;
         player.character().floor_half_size = 1000.0;
 
+        // Выход первого кадра получен при создании игрока: персонаж ходит относительно камеры.
+        character::PlayerOutput output = player.output();
+
         app::PlayerInputReader reader;
         Uint64 previousFrameTicks = SDL_GetTicksNS();
         while (app.PollEvents())
@@ -67,7 +72,22 @@ namespace
 
             character::PlayerInput input = reader.read(deltaTime, player.character().position);
             input.cast = cast_floor;
-            const character::PlayerOutput output = player.update(input);
+
+            // Отладочный вывод Locomotion: вход кадра - направление относительно камеры (поза
+            // прошлого кадра) и походка; позиция до кадра - чтобы измерить перемещение после него.
+            const osg::Vec3d direction = character::move_direction(output.pose, input.move_forward
+                                                                , input.move_back, input.move_left, input.move_right);
+            const osg::Vec3d before = player.character().position;
+
+            // Кадр игрока: вид, свободная камера, голова, ружьё, ходьба и шаг решателя камеры.
+            output = player.update(input);
+
+            const osg::Vec3d moved = player.character().position - before;
+
+            // Статус камеры и отладка Locomotion - строки оверлея (cameraStatus.h).
+            app.SetStatusLines(app::camera_status_lines(player.rig().save(), output));
+            app.SetDebugLines(app::locomotion_debug_lines(player.character(), direction
+                                                         , input.gait, input.action, moved));
 
             app.RenderScene(app::view_from_pose(output.pose), static_cast<float>(output.fovy * app::kDegToRad),
                             [&player, &output](glscene::Renderer& renderer)

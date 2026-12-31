@@ -2,8 +2,8 @@ namespace osg {
 
 inline void Matrixf::operator += (const Matrixf& m)
 {
-    auto* p1 = ptr();
-    const auto* p2 = m.ptr();
+//    auto* p1 = ptr();
+//    const auto* p2 = m.ptr();
     for(int i = 0; i < 4; ++i){
         _mat[i][0] += m._mat[i][0];
         _mat[i][1] += m._mat[i][1];

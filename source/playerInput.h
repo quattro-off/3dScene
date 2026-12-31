@@ -6,7 +6,8 @@
 // Раскладка - по скан-кодам (физическим клавишам), поэтому работает и в русской раскладке:
 // WASD - ходьба (в свободной камере - движение камеры, с QE вверх и вниз), RMB - поворот
 // головы или орбиты, колесо - масштаб орбиты, Shift - прицел, 1/2/3 - вид, 4 - свободная
-// камера, R - ружьё, T - телепорт в противоположную точку.
+// камера, R - ружьё, T - телепорт в противоположную точку, Space - бег, Ctrl - спринт,
+// C - пригнуться, X - лечь (удержание).
 //
 // Пока ImGui захватил мышь или клавиатуру (текстовое поле, окно поверх), ввод игрока пуст.
 
@@ -118,6 +119,19 @@ namespace app
         input.move_left = key(SDL_SCANCODE_A);
         input.move_right = key(SDL_SCANCODE_D);
         input.move_up = static_cast<double>(int(key(SDL_SCANCODE_E)) - int(key(SDL_SCANCODE_Q)));
+
+        // Походка: с Ctrl - спринт, с Space - бег; иначе шаг. Скорость при этом меняется
+        // плавно - в Character::locomotion (модуль character).
+        if (key(SDL_SCANCODE_LCTRL) || key(SDL_SCANCODE_RCTRL))
+            input.gait = character::Gait::sprint;
+        else if (key(SDL_SCANCODE_SPACE))
+            input.gait = character::Gait::run;
+
+        // Положения: C - пригнуться, X - лечь (удержание); отпущено - стоять. Переход гасит
+        // скорость до нуля за время из LocomotionConfig, затем возвращает её к походке положения.
+        input.action = key(SDL_SCANCODE_C) ? EUnitMovementStatus::move_crouch
+                     : key(SDL_SCANCODE_X) ? EUnitMovementStatus::move_prone
+                                           : EUnitMovementStatus::move_stand;
 
         for (std::size_t i = 0; i < down_.size(); ++i)
             down_[i] = _keyboard[i] != false;

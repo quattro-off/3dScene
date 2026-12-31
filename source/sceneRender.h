@@ -24,7 +24,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace scene
 {
@@ -285,6 +287,20 @@ namespace scene
             hint_ = _hint;
         }
 
+        // Строки статуса камеры в левом нижнем углу окна и отладочные строки Locomotion
+        // в левом верхнем (под подсказкой). Задаются каждый кадр перед Present; рисуются
+        // тем же шрифтом, что подсказка, на светлой полупрозрачной подложке - текст читается
+        // и на тёмном полу, и на светлом фоне. Пустой список - ничего не рисуется.
+        void SetStatusLines(const std::vector<std::string>& _lines)
+        {
+            statusLines_ = _lines;
+        }
+
+        void SetDebugLines(const std::vector<std::string>& _lines)
+        {
+            debugLines_ = _lines;
+        }
+
         // 3D-сцена с орбитальной камерой: очистка кадра, сетка и то, что нарисует drawCallback
         // (примитивы glscene::Renderer).
         template <typename DrawCallback>
@@ -351,6 +367,14 @@ namespace scene
             background->AddText(ImVec2(kOverlayMargin * scale, kHintOffsetY * scale),
                                 ImColor(80.0f / 255.0f, 80.0f / 255.0f, 80.0f / 255.0f),
                                 hint_);
+
+            // Отладка Locomotion - под подсказкой; статус камеры - у нижнего края окна.
+            // Строки заполняет приложение каждый кадр (источник строк - cameraStatus.h).
+            DrawOverlayLines(background, debugLines_
+                             , (kHintOffsetY + kHintFontSize + kOverlayGap) * scale);
+            DrawOverlayLines(background, statusLines_
+                             , io.DisplaySize.y - kOverlayMargin * scale
+                               - static_cast<float>(statusLines_.size()) * kOverlayLineStep);
             ImGui::PopFont();
 
             ImGui::Render();
@@ -360,6 +384,33 @@ namespace scene
         }
 
     private:
+        // Одна группа строк оверлея: светлая полупрозрачная подложка и текст шрифтом подсказки.
+        // _top - Y первой строки в экранных единицах; шаг строк - kOverlayLineStep; пустая
+        // группа не рисуется. Вызывается под PushFont(nullptr, kHintFontSize).
+        void DrawOverlayLines(ImDrawList* _background, const std::vector<std::string>& _lines, float _top)
+        {
+            if (_lines.empty())
+                return;
+
+            constexpr float   kPad = 6.0f;         // отступ текста от краёв подложки
+            const ImColor     textColor(70.0f / 255.0f, 74.0f / 255.0f, 82.0f / 255.0f, 1.0f);
+            const float       x = kOverlayMargin * scale_;
+
+            // Подложка - по ширине самой длинной строки.
+            float width = 0.0f;
+            for (const std::string& line : _lines)
+                width = std::max(width, ImGui::CalcTextSize(line.c_str()).x);
+
+            const float height = static_cast<float>(_lines.size() - 1) * kOverlayLineStep + kHintFontSize;
+            _background->AddRectFilled(ImVec2(x - kPad * scale_, _top - kPad * scale_)
+                                       , ImVec2(x + width + kPad * scale_, _top + height + kPad * scale_)
+                                       , ImColor(1.0f, 1.0f, 1.0f, 0.8f));
+
+            for (std::size_t i = 0; i < _lines.size(); ++i)
+                _background->AddText(ImVec2(x, _top + static_cast<float>(i) * kOverlayLineStep)
+                                     , textColor, _lines[i].c_str());
+        }
+
         // Контекст ImGui, стиль и шрифт.
         bool InitImGui()
         {
@@ -433,11 +484,15 @@ namespace scene
         static constexpr float kOverlayMargin = 20.0f;
         static constexpr float kHintOffsetY = 50.0f;
         static constexpr float kHintFontSize = 18.0f;
+        static constexpr float kOverlayGap = 8.0f;                        // от подсказки до отладочных строк
+        static constexpr float kOverlayLineStep = kHintFontSize + 4.0f;   // шаг строк оверлея
         static constexpr float kLabelGap = 4.0f;
         static constexpr float kDegToRad = 1.7453292519943295769236907684889e-2f;
 
         Config config_{};
         const char* hint_ = "LMB: rotate | MMB: pan | Mouse wheel: zoom";
+        std::vector<std::string>   statusLines_;     // статус камеры: левый нижний угол
+        std::vector<std::string>   debugLines_;      // отладка Locomotion: левый верхний угол
         SDL_Window* window_ = nullptr;
         SDL_GLContext context_ = nullptr;
         ImGuiContext* imguiContext_ = nullptr;

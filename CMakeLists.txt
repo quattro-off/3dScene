@@ -76,7 +76,7 @@ endif()
 
 # --- Приложение ----------------------------------------------------------------
 # Рендерер и цикл игрока - заголовки source/ (glScene.h, sceneRender.h, drawCharacter.h,
-# playerCamera.h, playerInput.h), их включает scene3d.cpp.
+# playerCamera.h, playerInput.h, cameraStatus.h), их включает scene3d.cpp.
 add_executable(scene3d
     source/scene3d.cpp
 )

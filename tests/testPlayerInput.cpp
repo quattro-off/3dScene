@@ -45,6 +45,8 @@ namespace
         EXPECT_FALSE(_input.free_camera);
         EXPECT_FALSE(_input.toggle_rifle);
         EXPECT_FALSE(_input.teleport_to.has_value());
+        EXPECT_EQ(_input.gait, character::Gait::walk);
+        EXPECT_EQ(_input.action, EUnitMovementStatus::move_stand);
     }
 } // namespace
 
@@ -192,6 +194,50 @@ TEST(PlayerInput, MoveAimRifleAndTeleport)
     EXPECT_TRUE(input.move_back);
 }
 
+// Походка и положения: Space - бег, Ctrl - спринт (вместе с Space - спринт); C - пригнуться,
+// X - лечь (вместе с C - пригнуться); отпущено - шаг и стоя.
+TEST(PlayerInput, GaitAndPostureKeys)
+{
+    app::PlayerInputReader reader;
+    Keyboard keyboard;
+    read(reader, keyboard);
+
+    keyboard.press(SDL_SCANCODE_SPACE);
+    character::PlayerInput input = read(reader, keyboard);
+    EXPECT_EQ(input.gait, character::Gait::run);
+    EXPECT_EQ(input.action, EUnitMovementStatus::move_stand);
+
+    // Ctrl важнее Space: спринт.
+    keyboard.press(SDL_SCANCODE_LCTRL);
+    input = read(reader, keyboard);
+    EXPECT_EQ(input.gait, character::Gait::sprint);
+
+    keyboard.release(SDL_SCANCODE_SPACE);
+    input = read(reader, keyboard);
+    EXPECT_EQ(input.gait, character::Gait::sprint);
+
+    keyboard.release(SDL_SCANCODE_LCTRL);
+    input = read(reader, keyboard);
+    EXPECT_EQ(input.gait, character::Gait::walk);
+
+    keyboard.press(SDL_SCANCODE_C);
+    input = read(reader, keyboard);
+    EXPECT_EQ(input.action, EUnitMovementStatus::move_crouch);
+
+    // C важнее X: пока C нажата, остаётся пригнувшись.
+    keyboard.press(SDL_SCANCODE_X);
+    input = read(reader, keyboard);
+    EXPECT_EQ(input.action, EUnitMovementStatus::move_crouch);
+
+    keyboard.release(SDL_SCANCODE_C);
+    input = read(reader, keyboard);
+    EXPECT_EQ(input.action, EUnitMovementStatus::move_prone);
+
+    keyboard.release(SDL_SCANCODE_X);
+    input = read(reader, keyboard);
+    EXPECT_EQ(input.action, EUnitMovementStatus::move_stand);
+}
+
 // Пока ImGui захватил клавиатуру (текстовое поле), клавиши игроку не доходят.
 TEST(PlayerInput, KeysIgnoredWhileImGuiCapturesKeyboard)
 {
@@ -201,6 +247,8 @@ TEST(PlayerInput, KeysIgnoredWhileImGuiCapturesKeyboard)
 
     keyboard.press(SDL_SCANCODE_W);
     keyboard.press(SDL_SCANCODE_LSHIFT);
+    keyboard.press(SDL_SCANCODE_SPACE);
+    keyboard.press(SDL_SCANCODE_C);
     keyboard.press(SDL_SCANCODE_1);
     keyboard.press(SDL_SCANCODE_4);
     keyboard.press(SDL_SCANCODE_R);
@@ -210,11 +258,13 @@ TEST(PlayerInput, KeysIgnoredWhileImGuiCapturesKeyboard)
 
     expectIdle(input);
 
-    // Захват снялся: удерживаемые клавиши ходьбы и прицела доходят до игрока, а фронт цифры,
-    // свободной камеры, ружья и телепорта уже прошёл мимо.
+    // Захват снялся: удерживаемые клавиши ходьбы, прицела, походки и положения доходят до игрока,
+    // а фронт цифры, свободной камеры, ружья и телепорта уже прошёл мимо.
     const character::PlayerInput after = read(reader, keyboard);
     EXPECT_TRUE(after.move_forward);
     EXPECT_TRUE(after.aim);
+    EXPECT_EQ(after.gait, character::Gait::run);
+    EXPECT_EQ(after.action, EUnitMovementStatus::move_crouch);
     EXPECT_FALSE(after.view.has_value());
     EXPECT_FALSE(after.free_camera);
     EXPECT_FALSE(after.toggle_rifle);

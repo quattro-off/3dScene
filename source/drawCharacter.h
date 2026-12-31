@@ -53,13 +53,14 @@ namespace app
     }
 
     // Персонаж: тело, правая рука и ружьё — за спиной или у плеча, как задано в _character.
-    // Вызывается внутри кадра glscene::Renderer.
+    // Поза тела (стоя, пригнувшись или лежа) — в _character.locomotion.action(): части собираются
+    // под неё (стойка на колене, тело лицом вниз). Вызывается внутри кадра glscene::Renderer.
     inline void    draw_character(glscene::Renderer& _renderer, const character::Character& _character)
     {
         // Тело задано в осях персонажа, правая рука и ружьё — в осях своих рамок.
         const osg::Matrixd character_frame = _character.frame();
 
-        for (const character::Part& part : character::body_parts())
+        for (const character::Part& part : character::body_parts(_character.locomotion.action()))
             draw_part_in(_renderer, character_frame, part);
 
         draw_part_in(_renderer, _character.right_arm_frame() * character_frame
