@@ -5,9 +5,11 @@ project(scene3d LANGUAGES C CXX)
 
 # --- Опции ---------------------------------------------------------------------
 option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
-# Персонаж и камера: подключить модуль character (сабмодуль, цели character_core и character_tests)
-# и цикл игрока в приложении. OFF - пустая сцена (сетка) с орбитальной камерой.
-option(SCENE3D_BUILD_CHARACTER "Add the character module (player and camera rig) to the scene" ON)
+# Плагин персонажа (plugins/character): персонаж с ружьём, решатель камеры и фасад
+# Player; цели character_core и character_tests. Приложение подключает плагин и
+# реализует цикл игрока (source/scene3d.cpp). OFF - пустая сцена (сетка) с
+# орбитальной камерой.
+option(SCENE3D_BUILD_CHARACTER "Add the character plugin (player and camera rig) to the scene" ON)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
 # they can be started from VSCode or by double-clicking the exe.
@@ -23,15 +25,6 @@ add_subdirectory(osgMath)
 # остаётся под полным /W4.
 if(MSVC)
     set(OSGMATH_WARNING_FLAGS /wd4201 /wd4458)
-endif()
-
-# --- Персонаж и камера ---------------------------------------------------------
-# Сабмодуль character (github.com/quattro-off/character): персонаж с ружьём, решатель камеры и фасад
-# Player, без SDL, OpenGL и ImGui. Математика - osgMath этого проекта (цель должна существовать
-# до модуля), поэтому добавляется сразу после него. Цели: character_core и, вместе с тестами
-# (CHARACTER_BUILD_TESTS), character_tests.
-if(SCENE3D_BUILD_CHARACTER)
-    add_subdirectory(character)
 endif()
 
 # --- Сторонние библиотеки приложения -------------------------------------------
@@ -72,6 +65,43 @@ target_include_directories(glad PUBLIC
 if(MSVC)
     # Исходники ImGui в UTF-8: без /utf-8 MSVC читает их в кодовой странице системы.
     target_compile_options(imgui PRIVATE /utf-8)
+endif()
+
+# --- Плагин персонажа -------------------------------------------------------------
+# plugins/character — персонаж с ружьём и решатель камеры (ранее сабмодуль
+# github.com/quattro-off/character; вендорен в репозиторий, как плагины ragdoll
+# и animation ветки ragdoll_plugin). Ядро character_core: математика позы,
+# скалярный решатель, риг камеры, проверка препятствий, персонаж с ружьём,
+# фасад Player и модель как данные — не зависит от SDL3, OpenGL и ImGui.
+# Математика — osgMath этого проекта (цель должна существовать до плагина).
+if(SCENE3D_BUILD_CHARACTER)
+    add_library(character_core STATIC
+        plugins/character/camera/ScalarTransition.cpp
+        plugins/character/camera/CameraRig.cpp
+        plugins/character/camera/Collision.cpp
+        plugins/character/src/Locomotion.cpp
+        plugins/character/src/Character.cpp
+        plugins/character/src/WeaponModel.cpp
+        plugins/character/src/ModelParts.cpp
+        plugins/character/src/Player.cpp
+    )
+
+    target_compile_features(character_core PUBLIC cxx_std_23)
+
+    # Открытые заголовки плагина: include/ (character/Player.h, Character.h,
+    # Locomotion.h, ModelParts.h, WeaponModel.h, Frame.h, Common/, StdAfx.h)
+    # и camera/ (решатель: CameraRig.h, Collision.h, ScalarTransition.h,
+    # CameraAngles.h). Только osgMath и стандартная библиотека.
+    target_include_directories(character_core PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/character/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/character/camera"
+    )
+
+    target_link_libraries(character_core PUBLIC osgMath)
+
+    if(MSVC)
+        target_compile_options(character_core PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+    endif()
 endif()
 
 # --- Приложение ----------------------------------------------------------------
@@ -154,4 +184,41 @@ if(SCENE3D_BUILD_TESTS)
     endif()
 
     add_test(NAME scene3d_tests COMMAND scene3d_tests)
+
+    if(SCENE3D_BUILD_CHARACTER)
+        # Тесты плагина персонажа (plugins/character/tests/): решатель камеры,
+        # персонаж, Locomotion, позы модели, оружие, игрок. Каталог решателя
+        # нужен тесту ASCII-кодировки (testSourceEncoding.cpp).
+        add_executable(character_tests
+            plugins/character/tests/testMain.cpp
+            plugins/character/tests/testScalarTransition.cpp
+            plugins/character/tests/testPoseMath.cpp
+            plugins/character/tests/testCameraAngles.cpp
+            plugins/character/tests/testCameraRig.cpp
+            plugins/character/tests/testArcSide.cpp
+            plugins/character/tests/testFreeCamera.cpp
+            plugins/character/tests/testFreeCameraMode.cpp
+            plugins/character/tests/testPanel.cpp
+            plugins/character/tests/testCollision.cpp
+            plugins/character/tests/testObstacles.cpp
+            plugins/character/tests/testFloorHeight.cpp
+            plugins/character/tests/testSourceEncoding.cpp
+            plugins/character/tests/testRifle.cpp
+            plugins/character/tests/testModelPoses.cpp
+            plugins/character/tests/testWeaponModel.cpp
+            plugins/character/tests/testPlayer.cpp
+            plugins/character/tests/testLocomotion.cpp
+        )
+
+        target_link_libraries(character_tests PRIVATE character_core GTest::gtest)
+
+        target_compile_definitions(character_tests PRIVATE
+            CHARACTER_CAMERA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/plugins/character/camera")
+
+        if(MSVC)
+            target_compile_options(character_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+        endif()
+
+        add_test(NAME character_tests COMMAND character_tests)
+    endif()
 endif()

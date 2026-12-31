@@ -4,9 +4,10 @@
 с камерой игрока, собственной отрисовкой на OpenGL 3.3 Core и интерфейсом на
 [Dear ImGui](https://github.com/ocornut/imgui).
 
-Персонаж, ружьё и камера — модуль `character` (сабмодуль
-[github.com/quattro-off/character](https://github.com/quattro-off/character)): библиотека без
-графики и ввода, модель задана данными. Математика — `osgMath` (`osg::Vec3d`,
+Персонаж, ружьё и камера — плагин `character` (`plugins/character/`): библиотека без
+графики и ввода, модель задана данными (ранее — сабмодуль
+[github.com/quattro-off/character](https://github.com/quattro-off/character), вендорен
+в репозиторий). Математика — `osgMath` (`osg::Vec3d`,
 `osg::Quatd`, `osg::Matrixd`).
 
 ## Возможности
@@ -45,9 +46,9 @@
 │   ├── playerCamera.h      — поза камеры игрока → матрица вида glscene::Mat4
 │   └── cameraStatus.h      — строки оверлея: статус камеры и отладка Locomotion
 ├── tests/                  — Google Test (цель scene3d_tests)
-├── character/              — сабмодуль: персонаж, оружие и камера игрока
-│                            (github.com/quattro-off/character; цели
-│                            character_core, character_tests)
+├── plugins/character/      — плагин: персонаж, оружие и камера игрока
+│                            (цели character_core, character_tests; открытые
+│                            заголовки include/ и camera/)
 ├── osgMath/                — математика Vec3d, Quatd, Matrixd (сторонний форк);
 │                            osg/mathCompat.h — дополнения к нему (свой код)
 ├── SDL3/                   — SDL3 3.4.22: заголовки, библиотека импорта, SDL3.dll
@@ -68,7 +69,6 @@
 - **CMake ≥ 3.20** (подойдёт входящий в состав VS)
 - Стандарт языка — C++23
 - Для приложения — видеодрайвер с **OpenGL 3.3 Core**
-- Инициализированный сабмодуль `character` (`git submodule update --init`)
 
 SDL3, Dear ImGui, glad и шрифт интерфейса уже в репозитории; Google Test
 скачивается CMake'ом при первой конфигурации тестов (нужна сеть один раз,
@@ -93,8 +93,7 @@ ctest --preset debug              # тесты (release — для релизн�
 | Опция | По умолчанию | Описание |
 |---|---|---|
 | `SCENE3D_BUILD_TESTS` | `ON` | строить цель `scene3d_tests` и регистрировать её в CTest |
-| `SCENE3D_BUILD_CHARACTER` | `ON` | подключить модуль `character` (сабмодуль) и цикл игрока; `OFF` — сцена без персонажа, с орбитальной камерой |
-| `CHARACTER_BUILD_TESTS` | `ON` | параметр модуля: строить цель `character_tests` и регистрировать её в CTest |
+| `SCENE3D_BUILD_CHARACTER` | `ON` | подключить плагин `character` (`plugins/character/`) и цикл игрока; `OFF` — сцена без персонажа, с орбитальной камерой |
 
 ### Сторонние библиотеки приложения
 
@@ -325,9 +324,9 @@ build/scene3d_tests.exe         # из build/
 build/scene3d_tests.exe --gtest_filter=BoxMesh.*   # один набор
 ```
 
-Модуль `character` приносит вторую цель тестов — `character_tests`
+Плагин `character` приносит вторую цель тестов — `character_tests`
 (183 теста: решатель камеры, персонаж, Locomotion, позы модели, оружие, игрок; собирается из
-`character/`, отключается параметром модуля `-DCHARACTER_BUILD_TESTS=OFF`).
+`plugins/character/tests/`, при `SCENE3D_BUILD_TESTS=ON` и `SCENE3D_BUILD_CHARACTER=ON`).
 
 53 теста в 10 наборах (`scene3d_tests`):
 
