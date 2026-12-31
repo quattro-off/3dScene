@@ -3,8 +3,9 @@
 // Отладочный рендерер подсистемы Ragdoll (спецификация v1.2 § 17; спецификация
 // GUI v1.0 § 9): рисует снимок RagdollManager::collectDebugData() средствами
 // glscene::Renderer. Физического кода здесь нет: только примитивы и цвета из
-// снимка. Профили тел (необязательные) нужны для формы коллайдеров, длин
-// сегментов и центров масс; без профиля тело рисуется цилиндром радиуса 0.05 м.
+// снимка. Геометрия тел (необязательная, по значению) нужна для формы
+// коллайдеров, длин сегментов и центров масс; без неё тело рисуется цилиндром
+// радиуса 0.05 м.
 //
 // Вызывается из drawCallback кадра приложения после скелета.
 
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 #include "ragdoll/ragdollProfile.h"
@@ -141,36 +143,56 @@ namespace app
             }
         }
 
-        // Радиус и длина тела для cylиндра: из коллайдера профиля либо оценка.
-        inline void BodyShape(const ragdoll::BodySettings& settings, double& radius,
+        // Геометрия тела снимка — то, что отрисовке нужно из BodySettings профиля
+        // экземпляра: коллайдер, длина сегмента и центр масс. Хранится по значению:
+        // экземпляр удаляется в фазе виджетов (кнопка «Удалить», передача в анимацию,
+        // замена скелета) — после того как снимок собран, но до отрисовки кадра, и
+        // указатель на профиль экземпляра к этому моменту повиснет.
+        struct BodyGeometry
+        {
+            ragdoll::ColliderSettings collider;
+            double                  segmentLength = 0.0;
+            osg::Vec3d              centerOfMass;
+
+            // Геометрия по настройкам тела профиля.
+            static BodyGeometry     of(const ragdoll::BodySettings& settings)
+            {
+                return {settings.collider, settings.segmentLength, settings.centerOfMass};
+            }
+        };
+
+        // Радиус и длина тела для cylиндра: из геометрии тела либо оценка.
+        inline void BodyShape(const BodyGeometry& geometry, double& radius,
                               double& length)
         {
-            radius = settings.collider.type == ragdoll::ColliderType::Sphere
-                       ? settings.collider.radius
-                       : settings.collider.type == ragdoll::ColliderType::Capsule
-                       ? settings.collider.radius
-                       : std::max(settings.collider.halfExtents[0],
-                                  std::max(settings.collider.halfExtents[1],
-                                           settings.collider.halfExtents[2]));
-            length = settings.segmentLength > 0.0 ? settings.segmentLength : 0.3;
+            radius = geometry.collider.type == ragdoll::ColliderType::Sphere
+                       ? geometry.collider.radius
+                       : geometry.collider.type == ragdoll::ColliderType::Capsule
+                       ? geometry.collider.radius
+                       : std::max(geometry.collider.halfExtents[0],
+                                  std::max(geometry.collider.halfExtents[1],
+                                           geometry.collider.halfExtents[2]));
+            length = geometry.segmentLength > 0.0 ? geometry.segmentLength : 0.3;
             if (!(radius > 0.0))
                 radius = 0.05;
         }
     } // namespace debugdraw
 
-    // Отрисовка снимка состояния физической системы. profiles — профиль
-    // каждого тела (параллельно data.bodies, RagdollPanel::profilesPerBody()):
-    // формы коллайдеров, длины сегментов и центры масс берутся из профиля
-    // экземпляра, которому принадлежит тело, — после правки файла он отличается
-    // от текущего профиля панели. Тело без профиля рисуется упрощённо.
+    // Отрисовка снимка состояния физической системы. geometry — геометрия каждого
+    // тела (параллельно data.bodies, RagdollPanel::bodyGeometry()): формы
+    // коллайдеров, длины сегментов и центры масс — копия из профиля экземпляра,
+    // которому принадлежит тело (после правки файла он отличается от текущего
+    // профиля панели). Тело без геометрии рисуется упрощённо.
     inline void DrawRagdollDebug(glscene::Renderer& renderer,
                                  const ragdoll::RagdollDebugData& data,
                                  const DebugDrawSettings& settings,
-                                 const std::vector<const ragdoll::RagdollProfile*>& profiles)
+                                 const std::vector<std::optional<debugdraw::BodyGeometry>>& geometry)
     {
-        const auto profileOf = [&profiles](size_t index) -> const ragdoll::RagdollProfile*
+        // Геометрия тела по индексу снимка; nullptr — тела в массиве нет.
+        const auto geometryOf = [&geometry](size_t index) -> const debugdraw::BodyGeometry*
         {
-            return index < profiles.size() ? profiles[index] : nullptr;
+            return index < geometry.size() && geometry[index].has_value()
+                 ? &geometry[index].value() : nullptr;
         };
 
         // Тела: цилиндр от сустава управляющей кости вдоль сегмента.
@@ -179,12 +201,12 @@ namespace app
             for (size_t index = 0; index < data.bodies.size(); ++index)
             {
                 const ragdoll::DebugBody& body = data.bodies[index];
-                const ragdoll::RagdollProfile* profile = profileOf(index);
+                const debugdraw::BodyGeometry* shape = geometryOf(index);
 
                 double radius = 0.05;
                 double length = 0.3;
-                if (profile != nullptr && body.body < profile->bodies.size())
-                    debugdraw::BodyShape(profile->bodies[body.body], radius, length);
+                if (shape != nullptr)
+                    debugdraw::BodyShape(*shape, radius, length);
 
                 const osg::Vec3d start = body.transform.position;
                 const osg::Vec3d end = start
@@ -193,20 +215,28 @@ namespace app
             }
         }
 
-        // Коллайдеры: форма из профиля (сфера, капсула, бокс).
+        // Коллайдеры: форма из геометрии тела (сфера, капсула, бокс).
         if (settings.showColliders)
         {
             for (size_t index = 0; index < data.bodies.size(); ++index)
             {
                 const ragdoll::DebugBody& body = data.bodies[index];
-                const ragdoll::RagdollProfile* profile = profileOf(index);
-                if (profile == nullptr || body.body >= profile->bodies.size())
+                const debugdraw::BodyGeometry* shape = geometryOf(index);
+                if (shape == nullptr)
                     continue;
 
-                const ragdoll::BodySettings& settingsBody = profile->bodies[body.body];
-                const ragdoll::ColliderSettings& collider = settingsBody.collider;
+                const ragdoll::ColliderSettings& collider = shape->collider;
+                const bool capsule = collider.type == ragdoll::ColliderType::Capsule;
+
+                // Центр примитива — как у физического коллайдера (joltPhysicsBackend.cpp,
+                // createCollider): капсула центрирована на середине сегмента, и её
+                // collider.position нулевой; сфера и бокс — по смещению коллайдера.
+                // Проволока, центрированная на суставе, уходила бы на полсегмента
+                // к родительскому суставу.
                 const osg::Vec3d center = body.transform.position
-                                        + body.transform.orientation * collider.position;
+                                        + body.transform.orientation
+                                        * (capsule ? osg::Vec3d(0.0, 0.5 * shape->segmentLength, 0.0)
+                                                   : collider.position);
 
                 switch (collider.type)
                 {
@@ -215,8 +245,10 @@ namespace app
                                              debugdraw::kCollider);
                     break;
                 case ragdoll::ColliderType::Capsule:
+                    // Полная длина с полусферами — сегмент, как у физической капсулы:
+                    // образующие короче сегмента на два радиуса.
                     debugdraw::DrawCapsuleWire(renderer, center, body.transform.orientation,
-                                               settingsBody.segmentLength * 0.5,
+                                               shape->segmentLength * 0.5 - collider.radius,
                                                collider.radius, debugdraw::kCollider);
                     break;
                 case ragdoll::ColliderType::Box:
@@ -252,13 +284,12 @@ namespace app
             for (size_t index = 0; index < data.bodies.size(); ++index)
             {
                 const ragdoll::DebugBody& body = data.bodies[index];
-                const ragdoll::RagdollProfile* profile = profileOf(index);
-                if (profile == nullptr || body.body >= profile->bodies.size())
+                const debugdraw::BodyGeometry* shape = geometryOf(index);
+                if (shape == nullptr)
                     continue;
 
                 const osg::Vec3d center = body.transform.position
-                                        + body.transform.orientation
-                                        * profile->bodies[body.body].centerOfMass;
+                                        + body.transform.orientation * shape->centerOfMass;
                 renderer.DrawSphere(center, 0.015, debugdraw::kMassCenter);
             }
         }

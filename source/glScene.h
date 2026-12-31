@@ -615,9 +615,6 @@ namespace glscene
         void End()
         {
             FlushLines();
-
-            glDepthMask(GL_TRUE);
-            glDisable(GL_BLEND);
         }
 
         void DrawSphere(const osg::Vec3d& center, double radius, const Color& color)
@@ -1003,7 +1000,10 @@ void main()
             target.other[2] = other.z;
         }
 
-        // Выводит накопленные линии: полосами, с прозрачностью, без записи глубины.
+        // Выводит накопленные линии: полосами, с прозрачностью, без записи глубины,
+        // и возвращает состоянию кадра - запись глубины включена, смешение выключено.
+        // Кроме End(), вызывается посреди кадра, когда буфер линий заполнился: без
+        // возврата тела, нарисованные после него, шли без записи глубины и со смешением.
         void FlushLines()
         {
             const GLsizei vertexCount = static_cast<GLsizei>(lineVertices_.size());
@@ -1029,6 +1029,9 @@ void main()
             glBindVertexArray(0);
 
             lineVertices_.clear();
+
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
         }
 
         detail::Mesh sphere_;                 // сфера единичного радиуса

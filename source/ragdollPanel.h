@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,11 +55,14 @@ namespace app
         const ragdoll::RagdollDebugData& debugData() const { return debug_; }
         const DebugDrawSettings& settings() const { return settings_; }
 
-        // Профиль каждого тела снимка — параллельно debugData().bodies: профиль
-        // экземпляра, которому принадлежит тело; nullptr — тело без профиля.
-        const std::vector<const ragdoll::RagdollProfile*>& profilesPerBody() const
+        // Геометрия каждого тела снимка — параллельно debugData().bodies: копия
+        // коллайдера, длины сегмента и центра масс из профиля экземпляра, которому
+        // принадлежит тело; nullopt — тело без геометрии. По значению, а не ссылкой
+        // на профиль: панель может удалить экземпляр в той же фазе виджетов, в
+        // которой собран снимок, а рисует кадр приложение позже.
+        const std::vector<std::optional<debugdraw::BodyGeometry>>& bodyGeometry() const
         {
-            return profilesPerBody_;
+            return bodyGeometry_;
         }
 
         // Текущий профиль панели (для «Запустить Ragdoll» на вкладке Animation).
@@ -147,7 +151,7 @@ namespace app
         std::size_t seenGeneration_ = 0;      // поколение скелета хоста
 
         ragdoll::RagdollDebugData debug_;
-        std::vector<const ragdoll::RagdollProfile*> profilesPerBody_;
+        std::vector<std::optional<debugdraw::BodyGeometry>> bodyGeometry_;
         DebugDrawSettings settings_;
 
         // FPS: интервалы между отрисовками, последние 30.

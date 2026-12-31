@@ -48,11 +48,13 @@ namespace
                                "wheel: orbit zoom | 1 first person, 2 third person, 3 orbit, 4 free camera (WASD/QE) | "
                                "Shift: aim | R: rifle | T: teleport";
 
-    // Препятствия для камеры: пол y = 0 - бесконечная плоскость.
-    double      cast_floor(const osg::Vec3d& _from, const osg::Vec3d& _to, double _radius)
-    {
-        return character::terrain_contact(_from, _to, 0.0, _radius);
-    }
+        // Препятствия для камеры: пол y = 0 - бесконечная плоскость; зазор камеры над
+        // полом меньше радиуса сферы рига (kFloorClearance, playerCamera.h) - иначе
+        // лёжа третий вид при взгляде вверх прижимал камеру к голове.
+        double      cast_floor(const osg::Vec3d& _from, const osg::Vec3d& _to, double _radius)
+        {
+            return app::floor_camera_contact(_from, _to, _radius);
+        }
 
     // Кадр: панель редактора, ввод игрока, шаг игрока (персонаж и камера), обновление
     // сцены (физика Ragdoll), отрисовка персонажа с его камеры - плюс скелет и отладка
@@ -169,7 +171,7 @@ namespace
                         DrawSkeleton(renderer, *host.skeleton(0));
 #if defined(SCENE3D_BUILD_RAGDOLL)
                     app::DrawRagdollDebug(renderer, ragdoll.debugData(), ragdoll.settings(),
-                                          ragdoll.profilesPerBody());
+                                          ragdoll.bodyGeometry());
 #endif
 
                     // В первом виде камера в голове: тело скрыто.
@@ -246,7 +248,7 @@ int main()
             DrawSkeleton(renderer, *host.skeleton(0));
 #if defined(SCENE3D_BUILD_RAGDOLL)
         app::DrawRagdollDebug(renderer, ragdoll.debugData(), ragdoll.settings(),
-                              ragdoll.profilesPerBody());
+                              ragdoll.bodyGeometry());
 #endif
     };
     const auto updateScene = [&](double deltaTime)

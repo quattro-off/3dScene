@@ -370,11 +370,13 @@ namespace scene
 
             // Отладка Locomotion - под подсказкой; статус камеры - у нижнего края окна.
             // Строки заполняет приложение каждый кадр (источник строк - cameraStatus.h).
+            // Шаг строк - в масштабе DPI, как шрифт (FontScaleDpi).
+            const float lineStep = kOverlayLineStep * scale;
             DrawOverlayLines(background, debugLines_
                              , (kHintOffsetY + kHintFontSize + kOverlayGap) * scale);
             DrawOverlayLines(background, statusLines_
                              , io.DisplaySize.y - kOverlayMargin * scale
-                               - static_cast<float>(statusLines_.size()) * kOverlayLineStep);
+                               - static_cast<float>(statusLines_.size()) * lineStep);
             ImGui::PopFont();
 
             ImGui::Render();
@@ -385,8 +387,9 @@ namespace scene
 
     private:
         // Одна группа строк оверлея: светлая полупрозрачная подложка и текст шрифтом подсказки.
-        // _top - Y первой строки в экранных единицах; шаг строк - kOverlayLineStep; пустая
-        // группа не рисуется. Вызывается под PushFont(nullptr, kHintFontSize).
+        // _top - Y первой строки в экранных единицах; шаг строк - kOverlayLineStep в масштабе
+        // DPI (шрифт масштабируется FontScaleDpi); пустая группа не рисуется.
+        // Вызывается под PushFont(nullptr, kHintFontSize).
         void DrawOverlayLines(ImDrawList* _background, const std::vector<std::string>& _lines, float _top)
         {
             if (_lines.empty())
@@ -395,19 +398,21 @@ namespace scene
             constexpr float   kPad = 6.0f;         // отступ текста от краёв подложки
             const ImColor     textColor(70.0f / 255.0f, 74.0f / 255.0f, 82.0f / 255.0f, 1.0f);
             const float       x = kOverlayMargin * scale_;
+            const float       lineStep = kOverlayLineStep * scale_;
+            const float       lineHeight = kHintFontSize * scale_;
 
             // Подложка - по ширине самой длинной строки.
             float width = 0.0f;
             for (const std::string& line : _lines)
                 width = std::max(width, ImGui::CalcTextSize(line.c_str()).x);
 
-            const float height = static_cast<float>(_lines.size() - 1) * kOverlayLineStep + kHintFontSize;
+            const float height = static_cast<float>(_lines.size() - 1) * lineStep + lineHeight;
             _background->AddRectFilled(ImVec2(x - kPad * scale_, _top - kPad * scale_)
                                        , ImVec2(x + width + kPad * scale_, _top + height + kPad * scale_)
                                        , ImColor(1.0f, 1.0f, 1.0f, 0.8f));
 
             for (std::size_t i = 0; i < _lines.size(); ++i)
-                _background->AddText(ImVec2(x, _top + static_cast<float>(i) * kOverlayLineStep)
+                _background->AddText(ImVec2(x, _top + static_cast<float>(i) * lineStep)
                                      , textColor, _lines[i].c_str());
         }
 

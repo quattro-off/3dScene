@@ -391,10 +391,12 @@ namespace app
         debug_ = {};
         manager.collectDebugData(debug_);
 
-        // Профиль каждого тела снимка — профиль его экземпляра: после правки файла
-        // текущий профиль панели отличается от профиля работающих экземпляров.
-        // Тела в снимке идут по экземплярам в порядке перечисления менеджера.
-        profilesPerBody_.assign(debug_.bodies.size(), nullptr);
+        // Геометрия каждого тела снимка — из профиля его экземпляра, по значению:
+        // после правки файла текущий профиль панели отличается от профиля
+        // работающих экземпляров, а сам экземпляр может быть удалён ещё в этой фазе
+        // виджетов. Тела в снимке идут по экземплярам в порядке перечисления
+        // менеджера; геометрия тела — по его номеру в профиле.
+        bodyGeometry_.assign(debug_.bodies.size(), std::nullopt);
         size_t body = 0;
         for (size_t index = 0; index < manager.instanceCount(); ++index)
         {
@@ -403,11 +405,14 @@ namespace app
                 continue;
 
             const ragdoll::RagdollHandle handle = instance->handle();
-            const size_t first = body;
+            const ragdoll::RagdollProfile& profile = instance->profile();
             while (body < debug_.bodies.size() && debug_.bodies[body].instance == handle)
+            {
+                const ragdoll::RagdollBodyId bodyId = debug_.bodies[body].body;
+                if (bodyId < profile.bodies.size())
+                    bodyGeometry_[body] = debugdraw::BodyGeometry::of(profile.bodies[bodyId]);
                 ++body;
-            std::fill(profilesPerBody_.begin() + first, profilesPerBody_.begin() + body,
-                      &instance->profile());
+            }
         }
 
         // Интервал между вызовами — для FPS в статистике.

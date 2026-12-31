@@ -315,9 +315,9 @@ if(SCENE3D_BUILD_TESTS)
     FetchContent_MakeAvailable(googletest)
 
     # Тесты математики osgMath (дополнения <osg/mathCompat.h>), загрузчика скелета,
-    # геометрии рендерера и ввода игрока: без окна, контекста OpenGL и SDL -
-    # состояние устройств задаётся напрямую, проверяется только то, что не вызывает
-    # функции GL.
+    # геометрии рендерера, ввода игрока и препятствий для его камеры: без окна,
+    # контекста OpenGL и SDL - состояние устройств задаётся напрямую, проверяется
+    # только то, что не вызывает функции GL.
     add_executable(scene3d_tests
         tests/testMain.cpp
         tests/testMath.cpp
@@ -333,10 +333,12 @@ if(SCENE3D_BUILD_TESTS)
     target_compile_features(scene3d_tests PRIVATE cxx_std_23)
 
     if(SCENE3D_BUILD_CHARACTER)
-        # Геометрия рендерера (tests/testGlScene.cpp) и ввод игрока
-        # (source/playerInput.h, tests/testPlayerInput.cpp): SDL3 нужны только
-        # заголовки (клавиши и кнопки мыши).
-        target_sources(scene3d_tests PRIVATE tests/testGlScene.cpp tests/testPlayerInput.cpp)
+        # Геометрия рендерера (tests/testGlScene.cpp), ввод игрока
+        # (source/playerInput.h, tests/testPlayerInput.cpp) и препятствия для
+        # камеры (source/playerCamera.h, tests/testPlayerCamera.cpp): SDL3 нужны
+        # только заголовки (клавиши и кнопки мыши).
+        target_sources(scene3d_tests PRIVATE tests/testGlScene.cpp tests/testPlayerInput.cpp
+                       tests/testPlayerCamera.cpp)
         target_link_libraries(scene3d_tests PRIVATE character_core imgui SDL3::Headers)
     endif()
 

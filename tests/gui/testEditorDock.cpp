@@ -78,6 +78,18 @@ namespace
                "</matrix></node>"
                "</visual_scene></library_visual_scenes></COLLADA>";
     }
+
+    // Геометрия тела снимка — точная копия настроек тела профиля.
+    bool isCopyOf(const app::debugdraw::BodyGeometry& geometry,
+                  const ragdoll::BodySettings& settings)
+    {
+        return geometry.collider.type == settings.collider.type
+            && geometry.collider.halfExtents == settings.collider.halfExtents
+            && geometry.collider.radius == settings.collider.radius
+            && geometry.collider.position == settings.collider.position
+            && geometry.segmentLength == settings.segmentLength
+            && geometry.centerOfMass == settings.centerOfMass;
+    }
 }
 
 TEST_F(EditorFixture, DockDrawsWithEmptyScene)
@@ -119,8 +131,9 @@ TEST_F(BareSceneFixture, AnimationPanelDrawsWithoutSkeleton)
 
 TEST_F(EditorFixture, RagdollPanelCollectsDebugDataForInstances)
 {
-    // Снимок prepare(): тела экземпляра и профиль каждого тела — профиль
-    // экземпляра (отладочная отрисовка форм коллайдеров).
+    // Снимок prepare(): тела экземпляра и геометрия каждого тела — копия
+    // настроек тела из профиля экземпляра (отладочная отрисовка форм
+    // коллайдеров).
     ASSERT_TRUE(loadSkeleton()) << loadError;
     ASSERT_TRUE(loadProfile()) << profileError;
 
@@ -133,18 +146,59 @@ TEST_F(EditorFixture, RagdollPanelCollectsDebugDataForInstances)
 
     const ragdoll::RagdollDebugData& debug = ragdollPanel->debugData();
     ASSERT_EQ(debug.bodies.size(), profile.bodies.size());
-    ASSERT_EQ(ragdollPanel->profilesPerBody().size(), debug.bodies.size());
+    ASSERT_EQ(ragdollPanel->bodyGeometry().size(), debug.bodies.size());
 
-    const ragdoll::RagdollProfile* instanceProfile = &manager.get(handle)->profile();
+    const ragdoll::RagdollProfile& instanceProfile = manager.get(handle)->profile();
     for (size_t body = 0; body < debug.bodies.size(); ++body)
     {
-        EXPECT_EQ(ragdollPanel->profilesPerBody()[body], instanceProfile) << body;
+        ASSERT_TRUE(ragdollPanel->bodyGeometry()[body].has_value()) << body;
+        EXPECT_TRUE(isCopyOf(*ragdollPanel->bodyGeometry()[body], instanceProfile.bodies[body]))
+            << body;
         EXPECT_EQ(debug.bodies[body].body, body) << body;
         EXPECT_EQ(debug.bodies[body].state, ragdoll::InstanceState::Active) << body;
     }
 
     runFrames(1);                       // вкладка рисуется с экземпляром
     EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
+}
+
+TEST_F(EditorFixture, RagdollPanelSnapshotOutlivesDestroyedInstance)
+{
+    // Регрессия: снимок отрисовки хранил указатели на профиль экземпляра. Кнопка
+    // «Удалить» (как передача в анимацию и замена скелета) уничтожает экземпляр в
+    // той же фазе виджетов, где снимок собран, а кадр рисует приложение после — и
+    // читал профиль из освобождённой памяти. Снимок хранит геометрию тел по
+    // значению и остаётся читаемым после удаления экземпляра.
+    ASSERT_TRUE(loadSkeleton()) << loadError;
+    ASSERT_TRUE(loadProfile()) << profileError;
+
+    ragdoll::RagdollManager& manager = host.plugin()->manager();
+    const ragdoll::RagdollHandle handle = manager.create(profile, *host.skeletonAdapter(0));
+    ASSERT_TRUE(handle.isValid()) << manager.lastError();
+    ASSERT_TRUE(manager.activate(handle, nullptr)) << manager.lastError();
+
+    ragdollPanel->prepare(*host.plugin());
+
+    // Эталон — копия профиля, снятая до удаления.
+    const ragdoll::RagdollProfile reference = manager.get(handle)->profile();
+
+    manager.destroy(handle);            // как «Удалить» — до отрисовки кадра
+    EXPECT_EQ(manager.instanceCount(), 0u);
+
+    // Тела удалённого экземпляра уходят из снимка следующим prepare(); в этом
+    // кадре геометрия каждого из них та же, что была в профиле экземпляра.
+    ASSERT_EQ(ragdollPanel->debugData().bodies.size(), reference.bodies.size());
+    const auto& geometry = ragdollPanel->bodyGeometry();
+    ASSERT_EQ(geometry.size(), reference.bodies.size());
+    for (size_t body = 0; body < geometry.size(); ++body)
+    {
+        ASSERT_TRUE(geometry[body].has_value()) << body;
+        EXPECT_TRUE(isCopyOf(*geometry[body], reference.bodies[body])) << body;
+    }
+
+    ragdollPanel->prepare(*host.plugin());
+    EXPECT_TRUE(ragdollPanel->debugData().bodies.empty());
+    EXPECT_TRUE(ragdollPanel->bodyGeometry().empty());
 }
 
 TEST_F(EditorFixture, RagdollPanelFollowsInstancesCreatedOutside)
@@ -259,7 +313,7 @@ TEST_F(EditorFixture, DrawSurvivesSkeletonReloadWithActiveInstance)
 
     ragdollPanel->prepare(*host.plugin());
     EXPECT_TRUE(ragdollPanel->debugData().bodies.empty());
-    EXPECT_TRUE(ragdollPanel->profilesPerBody().empty());
+    EXPECT_TRUE(ragdollPanel->bodyGeometry().empty());
 
     runFrames(3);
     drawRagdollTab();
