@@ -2,7 +2,7 @@
 
 #include "tinyxml2.h"
 
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 #include "ragdoll/poseConverter.h"
 #include "ragdoll/skeletonAdapter.h"

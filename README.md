@@ -32,26 +32,38 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 ```
 3dScene/
 ├── source/
-│   ├── scene3d.cpp         — main(): хост сцены и цикл сцены
+│   ├── scene3d.cpp         — main(): хост сцены и цикл сцены; с плагином персонажа —
+│   │                         цикл игрока (персонаж и его камера)
 │   ├── scene/
 │   │   ├── Scene.h/.cpp     — scene::Scene: хост сцены — скелеты, плагин
 │   │   │                       Ragdoll, стадия update(deltaTime)
 │   ├── glScene.h           — glscene::Renderer: примитивы OpenGL 3.3 Core —
-│   │                         сетка, линии, сферы, цилиндры, подписи
+│   │                         сетка, линии, сферы, цилиндры, подписи,
+│   │                         проход от первого лица
 │   ├── drawSkeleton.h      — отрисовка скелета, локальных осей и подписей
 │   │                         костей через Renderer
+│   ├── drawCharacter.h     — отрисовка персонажа и оружия от первого лица
+│   │                         через Renderer
+│   ├── playerInput.h       — клавиатура и мышь SDL3 → character::PlayerInput
+│   ├── playerCamera.h      — поза камеры игрока → матрица вида
+│   ├── cameraStatus.h      — строки статуса камеры и отладки Locomotion
 │   ├── sceneRender.h       — окно SDL3, контекст OpenGL, Dear ImGui,
 │   │                         орбитальная камера, главный цикл со стадией
 │   │                         update(deltaTime)
-│   ├── skeleton.h/.cpp     — Skeleton: загрузка скелета, цепочки костей
-│   ├── bone.h              — Bone
-│   ├── chainPosition.h     — skel::ChainFk: прямая кинематика цепочки с кэшем
-│   ├── mathCompat.h        — дополнения к osgMath
-│   └── tinyxml2.*          — XML-парсер (сторонний код)
+├── core/                   — скелетная система: Skeleton (загрузка, цепочки
+│   │                         костей), Bone, ChainFk, tinyxml2.* (XML-парсер,
+│   │                         сторонний код)
 ├── plugins/ragdoll/        — плагин Ragdoll (каркас): открытые заголовки
 │   │                         (include/ragdoll), физическое ядро (src), тесты
-├── tests/                  — Google Test (цель scene3d_tests)
-├── osgMath/                — математика Vec3d, Quatd, Matrixd (сторонний форк)
+├── plugins/animation/      — подсистема анимации (источник позы скелета):
+│   │                         открытые заголовки (include/animation), src, тесты
+├── plugins/character/      — плагин персонажа: персонаж с ружьём и решатель
+│   │                         камеры (открытые заголовки include/ и camera/,
+│   │                         src, тесты)
+├── tests/                  — Google Test (цель scene3d_tests) и tests/gui/
+│                             (цель gui_tests)
+├── osgMath/                — математика Vec3d, Quatd, Matrixd (сторонний форк);
+│                             osg/mathCompat.h — дополнения (свой код)
 ├── ed/                     — контейнеры ed::string, ed::vector, ed::list, …
 ├── SDL3/                   — SDL3 3.4.22: заголовки, библиотека импорта, SDL3.dll
 ├── imgui/                  — Dear ImGui 1.93.1: ядро, бэкенды SDL3 и OpenGL3, шрифт
@@ -62,15 +74,28 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 ```
 
 Загрузчик скелета и XML-парсер собраны в статическую библиотеку `scene3d_core`
-и не зависят от GUI — её используют и приложение, и тесты. Прямая кинематика
-(`chainPosition.h`) и дополнения к математике (`mathCompat.h`) — только
-заголовки, входят в ту же include-директорию.
+(`core/`) и не зависят от GUI — её используют и приложение, и тесты. Прямая
+кинематика (`chainPosition.h`) — только заголовок, входит в ту же
+include-директорию. Дополнения к математике (`mathCompat.h`) живут в osgMath
+(`osgMath/osg/mathCompat.h`) и общие для проектов.
 
 Плагин Ragdoll (`plugins/ragdoll`) — две статические библиотеки: `ragdoll_core`
 (интеграция с Jolt Physics и преобразования поз; не зависит от SDL3, OpenGL и
 ImGui) и `ragdoll_plugin` (точка входа и жизненный цикл). Приложение подключает
 плагин и реализует хост сцены `scene::Scene`. Спецификация и техническое
 задание плагина — в `docs/` (`Ragdoll_Plugin_v1.2.md`, `Ragdoll_TZ_v0.3.md`).
+
+Подсистема анимации (`plugins/animation`) — шаблон плагина: статическая
+библиотека `animation_core` с открытыми заголовками (не зависит от ImGui,
+OpenGL и Jolt); реализована загрузка скелета, остальное — заглушки с TODO
+(спецификация — `docs/Animation_Plugin_v1.0.md`).
+
+Плагин персонажа (`plugins/character`) — персонаж с ружьём и решатель камеры:
+статическая библиотека `character_core` (математика позы, скалярный решатель,
+риг камеры, проверка препятствий, фасад Player, модель как данные; не зависит
+от SDL3, OpenGL и ImGui). Ранее — сабмодуль github.com/quattro-off/character,
+вендорен в репозиторий. Приложение подключает плагин и реализует цикл игрока
+(`source/scene3d.cpp`).
 
 ## Требования
 
@@ -95,9 +120,10 @@ ctest --preset debug              # тесты (release — для релизн�
 
 В VSCode: открыть папку проекта, сборка — **F7**, отладка — **F5**.
 
-Результат: `build/scene3d.exe` (приложение), `build/scene3d_tests.exe` и
-`build/ragdoll_tests.exe` (тесты). Первая сборка с плагином дольше остальных:
-Jolt Physics компилируется отдельной целью `Jolt`.
+Результат: `build/scene3d.exe` (приложение) и исполняемые файлы тестов:
+`scene3d_tests.exe`, `ragdoll_tests.exe`, `animation_tests.exe`,
+`character_tests.exe`, `gui_tests.exe`. Первая сборка с плагином дольше
+остальных: Jolt Physics компилируется отдельной целью `Jolt`.
 Рядом с приложением лежат `SDL3.dll` и шрифт интерфейса `Roboto-Medium.ttf` —
 оба копируются туда после сборки. Исполняемые файлы кладутся прямо в
 `build/`, поэтому относительный путь `../skeleton.xml` работает при запуске
@@ -105,8 +131,11 @@ Jolt Physics компилируется отдельной целью `Jolt`.
 
 | Опция | По умолчанию | Описание |
 |---|---|---|
-| `SCENE3D_BUILD_TESTS` | `ON` | строить цель `scene3d_tests` и регистрировать её в CTest |
+| `SCENE3D_BUILD_TESTS` | `ON` | строить цели тестов и регистрировать их в CTest |
 | `SCENE3D_BUILD_RAGDOLL` | `ON` | строить плагин Ragdoll (`ragdoll_core`, `ragdoll_plugin`, а при включённых тестах — `ragdoll_tests`) и подключать его к приложению; при `OFF` проект собирается как раньше, без Jolt Physics |
+| `SCENE3D_BUILD_ANIMATION` | `ON` | строить подсистему анимации (`animation_core`, `animation_tests`) и вкладку Animation редактора |
+| `SCENE3D_BUILD_CHARACTER` | `ON` | строить плагин персонажа (`character_core`, `character_tests`) и цикл игрока в приложении; при `OFF` сцена без персонажа, с орбитальной камерой |
+| `SCENE3D_CTEST_LOAD_TESTS` | `OFF` | регистрировать `ragdoll_load_tests` (500 экземпляров, Release) в CTest |
 
 ### Сторонние библиотеки приложения
 
@@ -406,7 +435,7 @@ const bool ok = RunSceneDemo(
     });
 ```
 
-### Дополнения к математике (`mathCompat.h`)
+### Дополнения к математике (`osgMath/osg/mathCompat.h`)
 
 Функции в `namespace osg` поверх типов osgMath:
 
@@ -422,6 +451,10 @@ const bool ok = RunSceneDemo(
   (вокруг Z, затем новой Y, затем новой X) и обратно;
 - `positionFromMatrix(mat)`, `positionToMatrix(mat, point)` — трансляция
   матрицы (последняя строка);
+- `matrixFromEuler(x, y, z, yaw, pitch, roll)` / `eulerFromMatrix(mat)` —
+  поза проекта (X — вперёд, Y — вверх, Z — вправо) из положения и углов
+  Эйлера в градусах и обратно; `eulerDegFromMatrixPrev(pose, previous)` —
+  углы Эйлера с непрерывностью относительно предыдущей позы;
 - `operator<<` — вывод `Vec3d` в поток.
 
 ## Тесты
@@ -434,31 +467,30 @@ build/scene3d_tests.exe ../skeleton.xml          # из build/
 build/scene3d_tests.exe --gtest_filter=Loader.*  # один набор
 ```
 
-43 теста в 6 наборах:
+58 тестов в 11 наборах (`scene3d_tests`):
 
 | Набор | Тестов | Что проверяет |
 |---|---|---|
 | `Matrix`, `Quaternion`, `Vector` | 10, 9, 5 | соглашения osgMath: порядок произведений, хранение трансляции, матрица из кватерниона |
 | `FromToRotation`, `QuatFromMatrix` | 8, 6 | минимальный поворот между направлениями; кватернион из матрицы в записи osgMath: масштаб и отражение блока поворота, обратный ход через матрицу, транспонированная матрица даёт обратный поворот |
 | `Loader` | 5 | структура скелета, отсутствующие и некорректные файлы, повторная загрузка (поза файла, порядок обхода дерева), единичная длина ориентаций всех костей, матрица узла (смещение, поворот, масштаб блока поворота) |
+| `BoxMesh`, `ToMat4`, `ModelInFrame`, `FirstPersonProjection` | 4, 1, 1, 1 | геометрия рендерера: меш параллелепипеда, матрица osgMath в записи OpenGL, проход от первого лица |
+| `PlayerInput` | 8 | ввод игрока: поворот головы при зажатой RMB, колесо, клавиши вида и свободной камеры, WASD, походка и положения |
 
 Общие помощники — `tests/testUtils.h`: повороты вокруг осей, сравнение
 ориентаций, загрузка скелета, мировая ориентация кости, снимок позы,
 позиция сустава по прямой кинематике.
 
-Тесты плагина Ragdoll — отдельная цель `ragdoll_tests` (тот же Google Test и
-тот же аргумент с путём к скелету; собирается при включённых
-`SCENE3D_BUILD_TESTS` и `SCENE3D_BUILD_RAGDOLL`):
+Остальные цели тестов (каждая — тот же Google Test и аргументы с путями к
+скелету и профилю; собираются при включённых `SCENE3D_BUILD_TESTS` и опции
+своей подсистемы):
 
-```bash
-build/ragdoll_tests.exe ../skeleton.xml                  # из build/
-```
-
-7 тестов в 4 наборах (`RagdollPlugin`, `RagdollManager`, `RagdollProfile`,
-`SkeletonAdapter`) проверяют каркас: создание плагина, подключение к пустой
-сцене, однократную инициализацию до `shutdown()`, отказ пустого менеджера и
-создание адаптера для загруженного скелета. Исходники — в
-`plugins/ragdoll/tests/`.
+| Цель | Тестов | Исходники и что проверяют |
+|---|---|---|
+| `ragdoll_tests` | 112 | `plugins/ragdoll/tests/` — плагин, менеджер, профили, адаптер скелета, преобразование поз, физическое ядро |
+| `animation_tests` | 11 | `plugins/animation/tests/` — загрузка скелета, шаблон подсистемы |
+| `character_tests` | 183 | `plugins/character/tests/` — решатель камеры, персонаж, Locomotion, позы модели, оружие, игрок |
+| `gui_tests` | 29 | `tests/gui/` — хост сцены и панели редактора с headless ImGui |
 
 ## Известные ограничения
 

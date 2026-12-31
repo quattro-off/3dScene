@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "chainPosition.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 // Адаптер скелета (спецификация § 8, § 10): мировые преобразования костей, поза тел,
 // отсчёты позы и запись физической позы в Skeleton.

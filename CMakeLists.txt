@@ -7,6 +7,11 @@ project(scene3d LANGUAGES C CXX)
 option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
 option(SCENE3D_BUILD_RAGDOLL "Build the ragdoll plugin targets (ragdoll_core, ragdoll_plugin, ragdoll_tests)" ON)
 option(SCENE3D_BUILD_ANIMATION "Build the animation subsystem (animation_core) and the Animation editor tab" ON)
+# Плагин персонажа (plugins/character): персонаж с ружьём, решатель камеры и фасад
+# Player; цели character_core и character_tests. Приложение подключает плагин и
+# реализует цикл игрока (source/scene3d.cpp). OFF - пустая сцена (сетка) с
+# орбитальной камерой.
+option(SCENE3D_BUILD_CHARACTER "Add the character plugin (player and camera rig) to the scene" ON)
 option(SCENE3D_CTEST_LOAD_TESTS "Register ragdoll_load_tests (500 instances, Release only) in CTest; run manually otherwise" OFF)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
@@ -31,7 +36,7 @@ target_link_libraries(scene3d_core PUBLIC osgMath)
 
 target_include_directories(scene3d_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"              # контейнеры ed/ (ed/string.h, ed/vector.h, ...)
-    "${CMAKE_CURRENT_SOURCE_DIR}/core"         # bone.h, skeleton.h, chainPosition.h, mathCompat.h, tinyxml2.h
+    "${CMAKE_CURRENT_SOURCE_DIR}/core"         # bone.h, skeleton.h, chainPosition.h, tinyxml2.h
 )
 
 # Заголовки osgMath рассчитаны на /W3: безымянные объединения (C4201) и
@@ -191,8 +196,47 @@ if(SCENE3D_BUILD_ANIMATION)
     endif()
 endif()
 
+# --- Плагин персонажа -------------------------------------------------------------
+# plugins/character — персонаж с ружьём и решатель камеры (ранее сабмодуль
+# github.com/quattro-off/character; вендорен в репозиторий, как плагины ragdoll
+# и animation). Ядро character_core: математика позы, скалярный решатель,
+# риг камеры, проверка препятствий, персонаж с ружьём, фасад Player и модель
+# как данные — не зависит от SDL3, OpenGL и ImGui. Математика — osgMath этого
+# проекта (цель должна существовать до плагина).
+if(SCENE3D_BUILD_CHARACTER)
+    add_library(character_core STATIC
+        plugins/character/camera/ScalarTransition.cpp
+        plugins/character/camera/CameraRig.cpp
+        plugins/character/camera/Collision.cpp
+        plugins/character/src/Locomotion.cpp
+        plugins/character/src/Character.cpp
+        plugins/character/src/WeaponModel.cpp
+        plugins/character/src/ModelParts.cpp
+        plugins/character/src/Player.cpp
+    )
+
+    target_compile_features(character_core PUBLIC cxx_std_23)
+
+    # Открытые заголовки плагина: include/ (character/Player.h, Character.h,
+    # Locomotion.h, ModelParts.h, WeaponModel.h, Frame.h, Common/, StdAfx.h)
+    # и camera/ (решатель: CameraRig.h, Collision.h, ScalarTransition.h,
+    # CameraAngles.h). Только osgMath и стандартная библиотека.
+    target_include_directories(character_core PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/character/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/character/camera"
+    )
+
+    target_link_libraries(character_core PUBLIC osgMath)
+
+    if(MSVC)
+        target_compile_options(character_core PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+    endif()
+endif()
+
 # --- Приложение ----------------------------------------------------------------
 # source/scene/Scene.cpp — хост сцены: скелеты, плагин Ragdoll, стадия update(deltaTime).
+# При SCENE3D_BUILD_CHARACTER — цикл игрока (source/scene3d.cpp): хост сцены,
+# персонаж с ружьём и его камера, панели редактора.
 add_executable(scene3d
     source/scene3d.cpp
     source/scene/Scene.cpp
@@ -203,6 +247,10 @@ target_link_libraries(scene3d PRIVATE
     imgui
     glad
     SDL3::SDL3
+)
+
+target_include_directories(scene3d PRIVATE
+                     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
 if(SCENE3D_BUILD_RAGDOLL OR SCENE3D_BUILD_ANIMATION)
@@ -229,9 +277,12 @@ if(SCENE3D_BUILD_ANIMATION)
     target_sources(scene3d PRIVATE source/animationPanel.cpp)
 endif()
 
-target_include_directories(scene3d PRIVATE
-                     "${CMAKE_CURRENT_SOURCE_DIR}"
-)
+if(SCENE3D_BUILD_CHARACTER)
+    # Макрос включает в scene3d.cpp цикл игрока (ввод SDL3 -> PlayerInput, камера игрока ->
+    # матрица вида, отрисовка персонажа); без него в приложении остаётся орбитальная камера.
+    target_link_libraries(scene3d PRIVATE character_core)
+    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_CHARACTER=1)
+endif()
 
 if(MSVC)
     target_compile_options(scene3d PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
@@ -263,13 +314,31 @@ if(SCENE3D_BUILD_TESTS)
     )
     FetchContent_MakeAvailable(googletest)
 
+    # Тесты математики osgMath (дополнения <osg/mathCompat.h>), загрузчика скелета,
+    # геометрии рендерера и ввода игрока: без окна, контекста OpenGL и SDL -
+    # состояние устройств задаётся напрямую, проверяется только то, что не вызывает
+    # функции GL.
     add_executable(scene3d_tests
         tests/testMain.cpp
         tests/testMath.cpp
         tests/testLoader.cpp
     )
 
-    target_link_libraries(scene3d_tests PRIVATE scene3d_core GTest::gtest)
+    target_link_libraries(scene3d_tests PRIVATE scene3d_core glad GTest::gtest)
+
+    target_include_directories(scene3d_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/source"       # glScene.h
+    )
+
+    target_compile_features(scene3d_tests PRIVATE cxx_std_23)
+
+    if(SCENE3D_BUILD_CHARACTER)
+        # Геометрия рендерера (tests/testGlScene.cpp) и ввод игрока
+        # (source/playerInput.h, tests/testPlayerInput.cpp): SDL3 нужны только
+        # заголовки (клавиши и кнопки мыши).
+        target_sources(scene3d_tests PRIVATE tests/testGlScene.cpp tests/testPlayerInput.cpp)
+        target_link_libraries(scene3d_tests PRIVATE character_core imgui SDL3::Headers)
+    endif()
 
     if(MSVC)
         target_compile_options(scene3d_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
@@ -355,6 +424,43 @@ if(SCENE3D_BUILD_TESTS)
 
         add_test(NAME animation_tests COMMAND animation_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml")
+    endif()
+
+    if(SCENE3D_BUILD_CHARACTER)
+        # Тесты плагина персонажа (plugins/character/tests/): решатель камеры,
+        # персонаж, Locomotion, позы модели, оружие, игрок. Каталог решателя
+        # нужен тесту ASCII-кодировки (testSourceEncoding.cpp).
+        add_executable(character_tests
+            plugins/character/tests/testMain.cpp
+            plugins/character/tests/testScalarTransition.cpp
+            plugins/character/tests/testPoseMath.cpp
+            plugins/character/tests/testCameraAngles.cpp
+            plugins/character/tests/testCameraRig.cpp
+            plugins/character/tests/testArcSide.cpp
+            plugins/character/tests/testFreeCamera.cpp
+            plugins/character/tests/testFreeCameraMode.cpp
+            plugins/character/tests/testPanel.cpp
+            plugins/character/tests/testCollision.cpp
+            plugins/character/tests/testObstacles.cpp
+            plugins/character/tests/testFloorHeight.cpp
+            plugins/character/tests/testSourceEncoding.cpp
+            plugins/character/tests/testRifle.cpp
+            plugins/character/tests/testModelPoses.cpp
+            plugins/character/tests/testWeaponModel.cpp
+            plugins/character/tests/testPlayer.cpp
+            plugins/character/tests/testLocomotion.cpp
+        )
+
+        target_link_libraries(character_tests PRIVATE character_core GTest::gtest)
+
+        target_compile_definitions(character_tests PRIVATE
+            CHARACTER_CAMERA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/plugins/character/camera")
+
+        if(MSVC)
+            target_compile_options(character_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+        endif()
+
+        add_test(NAME character_tests COMMAND character_tests)
     endif()
 
     if(SCENE3D_BUILD_RAGDOLL AND SCENE3D_BUILD_ANIMATION)

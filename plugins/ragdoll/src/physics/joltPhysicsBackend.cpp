@@ -1,7 +1,7 @@
 #include "joltPhysicsBackend.h"
 
 #include "joltMath.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/JobSystemSingleThreaded.h>

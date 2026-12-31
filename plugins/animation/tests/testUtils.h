@@ -18,7 +18,7 @@
 #include <osg/Quatd>
 #include <osg/Vec3d>
 
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 #include "skeleton.h"
 
 #include "ragdoll/ragdollTypes.h"

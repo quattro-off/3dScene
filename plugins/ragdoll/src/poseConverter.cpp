@@ -1,6 +1,6 @@
 #include "ragdoll/poseConverter.h"
 
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 #include <algorithm>
 #include <cmath>

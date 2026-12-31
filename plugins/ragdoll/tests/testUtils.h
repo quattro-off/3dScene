@@ -22,7 +22,7 @@
 #include <osg/Vec3d>
 
 #include "skeleton.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 #include "ragdoll/poseConverter.h"
 #include "ragdoll/ragdollProfile.h"
 #include "ragdoll/skeletonAdapter.h"

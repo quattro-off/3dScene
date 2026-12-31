@@ -11,7 +11,7 @@
 
 #include <ed/string.h>
 
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 // Вкладка «Animation» — GUI шаблона подсистемы анимации (спецификация GUI
 // v1.0 § 11; Animation_Plugin_v1.0.md § 2.4): пустая сцена на старте, список

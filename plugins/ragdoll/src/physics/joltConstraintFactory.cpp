@@ -2,7 +2,7 @@
 
 #include "joltMath.h"
 
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 #include "ragdoll/poseConverter.h"
 
 #include <Jolt/Physics/Body/Body.h>

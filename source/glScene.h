@@ -3,22 +3,24 @@
 // Отрисовка 3D-сцены средствами OpenGL 3.3 Core: небольшой собственный
 // рендерер поверх glad.
 //
-// Тела (сферы, цилиндры) выводятся сразу, с проверкой глубины. Линии
-// накапливаются и выводятся в End(): полосами постоянной толщины в пикселях,
-// потому что широкие линии glLineWidth в базовом профиле OpenGL не
-// гарантированы. Подписи тоже только накапливаются: это текст в экранных
-// координатах, его выводит SceneApp (sceneRender.h) средствами ImGui.
+// Тела (сферы, цилиндры, параллелепипеды) выводятся сразу, с проверкой
+// глубины. Линии накапливаются и выводятся в End(): полосами постоянной
+// толщины в пикселях, потому что широкие линии glLineWidth в базовом профиле
+// OpenGL не гарантированы. Подписи тоже только накапливаются: это текст в
+// экранных координатах, его выводит SceneApp (sceneRender.h) средствами ImGui.
 //
-// Зависимости: glad (функции OpenGL) и osgMath (Vec3d).
+// Зависимости: glad (функции OpenGL) и osgMath (Vec3d, Matrixd).
 
 #include <glad/gl.h>
 
+#include <osg/Matrixd>
 #include <osg/Vec3d>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace glscene
@@ -31,7 +33,7 @@ namespace glscene
         float a = 1.0f;
     };
 
-    // Цвета, которыми скелет рисовался в raylib.
+    // Цвета raylib (RAYWHITE, LIGHTGRAY, RED, ...).
     inline constexpr Color RayWhite{245.0f / 255.0f, 245.0f / 255.0f, 245.0f / 255.0f};
     inline constexpr Color LightGray{200.0f / 255.0f, 200.0f / 255.0f, 200.0f / 255.0f};
     inline constexpr Color DarkGray{80.0f / 255.0f, 80.0f / 255.0f, 80.0f / 255.0f};
@@ -155,6 +157,39 @@ namespace glscene
         return result;
     }
 
+    // Матрица osgMath в записи OpenGL. В строках поворота такой матрицы лежат
+    // оси рамки, в последней строке — её начало: точка p рамки переходит в
+    // p * matrix. Столбцовая запись — та же матрица, транспонированная: оси
+    // становятся столбцами, начало — четвёртым столбцом.
+    inline Mat4 ToMat4(const osg::Matrixd& matrix)
+    {
+        Mat4 result{};
+        for (int row = 0; row < 4; ++row)
+        {
+            for (int column = 0; column < 4; ++column)
+                result.m[column * 4 + row] = static_cast<float>(matrix(column, row));
+        }
+        return result;
+    }
+
+    // Матрица модели для OpenGL: куб из detail::MakeBox() (от -1 до 1 по
+    // каждой оси) растягивается на halfSize, переносится в center — в осях
+    // рамки — и переводится рамкой в оси мира. Оси рамки единичные и
+    // перпендикулярные друг другу.
+    inline Mat4 ModelInFrame(const osg::Matrixd& frame, const osg::Vec3d& center,
+                             const osg::Vec3d& halfSize)
+    {
+        Mat4 place{};
+        place.m[0] = static_cast<float>(halfSize.x());
+        place.m[5] = static_cast<float>(halfSize.y());
+        place.m[10] = static_cast<float>(halfSize.z());
+        place.m[12] = static_cast<float>(center.x());
+        place.m[13] = static_cast<float>(center.y());
+        place.m[14] = static_cast<float>(center.z());
+        place.m[15] = 1.0f;
+        return ToMat4(frame) * place;
+    }
+
     namespace detail
     {
         inline constexpr float kPi = 3.14159265358979323846f;
@@ -217,8 +252,10 @@ namespace glscene
         }
 
         // Меш: на вершину положение (xyz) и нормаль (xyz), треугольники —
-        // индексами. Объекты OpenGL освобождаются Destroy() при текущем
-        // контексте.
+        // индексами. faceShaded = true — вместо нормали вершина несёт яркость
+        // грани (один float): так задан куб MakeBox(), его затенение
+        // фиксировано в осях модели. Объекты OpenGL освобождаются Destroy()
+        // при текущем контексте.
         struct Mesh
         {
             GLuint vertexArray = 0;
@@ -227,7 +264,7 @@ namespace glscene
             GLsizei indexCount = 0;
 
             bool Create(const std::vector<float>& vertices,
-                        const std::vector<unsigned int>& indices)
+                        const std::vector<unsigned int>& indices, bool faceShaded = false)
             {
                 Destroy();
 
@@ -247,10 +284,11 @@ namespace glscene
                              static_cast<GLsizeiptr>(indices.size() * sizeof(unsigned int)),
                              indices.data(), GL_STATIC_DRAW);
 
+                const GLsizei stride = static_cast<GLsizei>((faceShaded ? 4 : 6) * sizeof(float));
                 glEnableVertexAttribArray(0);
-                glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), nullptr);
+                glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, nullptr);
                 glEnableVertexAttribArray(1);
-                glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
+                glVertexAttribPointer(1, faceShaded ? 1 : 3, GL_FLOAT, GL_FALSE, stride,
                                       reinterpret_cast<const void*>(3 * sizeof(float)));
 
                 glBindVertexArray(0);
@@ -366,6 +404,62 @@ namespace glscene
                 indices.insert(indices.end(), {topCenter, topCenter + 1 + slice, topCenter + 2 + slice});
             }
         }
+
+        // Грань куба: ось (0 — X, 1 — Y, 2 — Z), сторона по ней и яркость.
+        // Яркость как у моделей в Minecraft: верх светлый, низ тёмный, перед
+        // и зад светлее боков. Без этого грани одного цвета сливаются.
+        struct BoxFace
+        {
+            int         axis;
+            bool        positive;
+            float       brightness;
+        };
+
+        inline constexpr BoxFace kBoxFaces[6]
+        {
+            {0, true,   0.8f},      // перед,  +X
+            {0, false,  0.8f},      // зад,    -X
+            {1, true,   1.0f},      // верх,   +Y
+            {1, false,  0.5f},      // низ,    -Y
+            {2, true,   0.6f},      // правый, +Z
+            {2, false,  0.6f},      // левый,  -Z
+        };
+
+        // Куб с центром в начале координат, от -1 до 1 по каждой оси: на
+        // вершину положение (xyz) и яркость грани — 4 числа. У граней свои
+        // вершины; треугольники обходятся против часовой стрелки, если
+        // смотреть на грань снаружи.
+        inline void MakeBox(std::vector<float>& vertices, std::vector<unsigned int>& indices)
+        {
+            for (const BoxFace& face : kBoxFaces)
+            {
+                // Грань натянута на оси u и v, для которых u × v — ось грани
+                // (X, Y, Z → Y, Z, X).
+                const int u = (face.axis + 1) % 3;
+                const int v = (face.axis + 2) % 3;
+                const unsigned int first = static_cast<unsigned int>(vertices.size() / 4);
+
+                for (int corner = 0; corner < 4; ++corner)
+                {
+                    // Обход начинается с угла (-u, -v): у положительной грани
+                    // сначала растёт u, у отрицательной — v.
+                    float du = (corner == 1 || corner == 2) ? 1.0f : -1.0f;
+                    float dv = (corner == 2 || corner == 3) ? 1.0f : -1.0f;
+                    if (!face.positive)
+                        std::swap(du, dv);
+
+                    float position[3] = {-1.0f, -1.0f, -1.0f};
+                    position[face.axis] = face.positive ? 1.0f : -1.0f;
+                    position[u] = du;
+                    position[v] = dv;
+
+                    vertices.insert(vertices.end(),
+                                    {position[0], position[1], position[2], face.brightness});
+                }
+
+                indices.insert(indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+            }
+        }
     } // namespace detail
 
     class Renderer
@@ -398,7 +492,8 @@ namespace glscene
 
             solidProgram_ = detail::CreateProgram(kSolidVertexShader, kSolidFragmentShader);
             lineProgram_ = detail::CreateProgram(kLineVertexShader, kLineFragmentShader);
-            if (solidProgram_ == 0 || lineProgram_ == 0)
+            boxProgram_ = detail::CreateProgram(kBoxVertexShader, kLineFragmentShader);
+            if (solidProgram_ == 0 || lineProgram_ == 0 || boxProgram_ == 0)
                 return false;
 
             solidViewProjection_ = glGetUniformLocation(solidProgram_, "uViewProjection");
@@ -407,6 +502,9 @@ namespace glscene
             solidColor_ = glGetUniformLocation(solidProgram_, "uColor");
             lineViewProjection_ = glGetUniformLocation(lineProgram_, "uViewProjection");
             lineViewport_ = glGetUniformLocation(lineProgram_, "uViewport");
+            boxViewProjection_ = glGetUniformLocation(boxProgram_, "uViewProjection");
+            boxModel_ = glGetUniformLocation(boxProgram_, "uModel");
+            boxColor_ = glGetUniformLocation(boxProgram_, "uColor");
 
             std::vector<float> vertices;
             std::vector<unsigned int> indices;
@@ -418,6 +516,12 @@ namespace glscene
             indices.clear();
             detail::MakeCylinder(16, vertices, indices);
             if (!cylinder_.Create(vertices, indices))
+                return false;
+
+            vertices.clear();
+            indices.clear();
+            detail::MakeBox(vertices, indices);
+            if (!box_.Create(vertices, indices, true))
                 return false;
 
             // Буфер вершин линий: заполняется порциями в FlushLines().
@@ -464,6 +568,7 @@ namespace glscene
             }
             sphere_.Destroy();
             cylinder_.Destroy();
+            box_.Destroy();
             if (solidProgram_ != 0)
             {
                 glDeleteProgram(solidProgram_);
@@ -473,6 +578,11 @@ namespace glscene
             {
                 glDeleteProgram(lineProgram_);
                 lineProgram_ = 0;
+            }
+            if (boxProgram_ != 0)
+            {
+                glDeleteProgram(boxProgram_);
+                boxProgram_ = 0;
             }
         }
 
@@ -561,7 +671,7 @@ namespace glscene
             }
         }
 
-        // Цилиндр между двумя точками (кость).
+        // Цилиндр между двумя точками.
         void DrawCylinder(const osg::Vec3d& from, const osg::Vec3d& to, double radius,
                           const Color& color)
         {
@@ -584,8 +694,21 @@ namespace glscene
             const Vec3 zAxis = Cross(axis, xAxis);
             const float r = static_cast<float>(radius);
 
-            // Меш цилиндра идёт вдоль +Y от 0 до 1: ось Y направляется вдоль кости.
+            // Меш цилиндра идёт вдоль +Y от 0 до 1: ось Y направляется вдоль отрезка.
             DrawSolid(cylinder_, FromBasis(xAxis * r, axis * length, zAxis * r, fromF), color);
+        }
+
+        // Параллелепипед в рамке: центр и половины размеров — в осях рамки,
+        // рамка (оси единичные и перпендикулярные) — в осях мира. Грани
+        // затенены в осях рамки и от камеры не зависят: верх (+Y) светлый, низ
+        // тёмный, перед и зад (+X, -X) светлее боков.
+        void DrawBox(const osg::Matrixd& frame, const osg::Vec3d& center,
+                     const osg::Vec3d& halfSize, const Color& color)
+        {
+            if (!(halfSize.x() > 0.0) || !(halfSize.y() > 0.0) || !(halfSize.z() > 0.0))
+                return;
+
+            DrawBoxModel(ModelInFrame(frame, center, halfSize), color);
         }
 
         // Отрезок; width = 0 — толщина по умолчанию (Init). Выводится в End()
@@ -637,6 +760,49 @@ namespace glscene
                 DrawLine(osg::Vec3d(x, 0.0, -half), osg::Vec3d(x, 0.0, half), color);
                 DrawLine(osg::Vec3d(-half, 0.0, x), osg::Vec3d(half, 0.0, x), color);
             }
+        }
+
+        // Проекция прохода от первого лица (DrawFirstPerson): перспективная с
+        // ближней плоскостью kFirstPersonNear и дальней kFirstPersonFar, глубина
+        // сжата в начало диапазона.
+        static Mat4 FirstPersonProjection(float fovy, float aspect)
+        {
+            Mat4 projection = Perspective(fovy, aspect, kFirstPersonNear, kFirstPersonFar);
+
+            // Глубина z точки на расстоянии d от камеры умножается на
+            // kFirstPersonDepthShare и сдвигается так, чтобы ближняя плоскость
+            // осталась на -1: z' = share * z + (share - 1). Отсюда новые
+            // элементы матрицы проекции: строка z.
+            projection.m[10] = kFirstPersonDepthShare * projection.m[10] + (1.0f - kFirstPersonDepthShare);
+            projection.m[14] = kFirstPersonDepthShare * projection.m[14];
+            return projection;
+        }
+
+        // Проход от первого лица — для оружия, которое игрок видит на экране.
+        // Примитивы, вызванные drawCallback(renderer), рисуются в осях камеры
+        // (X — вперёд, Y — вверх, Z — вправо; сама камера — в начале координат)
+        // с полем зрения fovy (радианы). Кадр не очищается: проход рисуется
+        // поверх мира, а глубину оружие занимает в начале диапазона
+        // (FirstPersonProjection) — оно всегда ближе геометрии мира, а внутри
+        // модели порядок деталей по глубине сохраняется. Сетка и линии
+        // остаются в осях мира. Вызывать между Begin() и End().
+        template <typename DrawCallback>
+        void DrawFirstPerson(float fovy, DrawCallback&& drawCallback)
+        {
+            const Mat4 worldView = view_;
+            const Mat4 worldViewProjection = viewProjection_;
+
+            // Камера в начале координат, взгляд — вдоль +X.
+            view_ = LookAt(osg::Vec3d(0.0, 0.0, 0.0), osg::Vec3d(1.0, 0.0, 0.0),
+                           osg::Vec3d(0.0, 1.0, 0.0));
+            viewProjection_ = FirstPersonProjection(
+                fovy, static_cast<float>(width_) / static_cast<float>(height_)) * view_;
+            drawCallback(*this);
+
+            // Оси мира возвращаются: End() выводит в них линии, Project()
+            // считает в них подписи.
+            view_ = worldView;
+            viewProjection_ = worldViewProjection;
         }
 
         // Подпись у точки сцены; текст выводится SceneApp поверх сцены.
@@ -695,6 +861,18 @@ namespace glscene
         static constexpr std::size_t kMaxLines = 4096;
         static constexpr std::size_t kMaxLineVertices = kMaxLines * kVerticesPerLine;
 
+        // Проход от первого лица. Ближняя плоскость в десять раз ближе ближней
+        // плоскости мира (у SceneApp это 5 см): иначе модель оружия резалась бы.
+        static constexpr float kFirstPersonNear = 0.005f;
+        static constexpr float kFirstPersonFar = 10.0f;
+
+        // Какую долю диапазона глубины занимает оружие: его глубина сжата в
+        // начало диапазона, поэтому оно всегда ближе геометрии мира — не режется
+        // о стены и не спорит с миром за глубину, — а внутри модели порядок
+        // деталей по глубине сохраняется. Мир начинается сразу за своей ближней
+        // плоскостью: перекрыть оружие может только геометрия вплотную к ней.
+        static constexpr float kFirstPersonDepthShare = 0.01f;
+
         static constexpr const char* kSolidVertexShader = R"GLSL(#version 330 core
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
@@ -728,6 +906,25 @@ void main()
     vec3 lightDirection = normalize(vec3(0.3, 0.6, 1.0));
     float diffuse = max(dot(normalize(vViewNormal), lightDirection), 0.0);
     outColor = vec4(vColor.rgb * (0.65 + 0.35 * diffuse), vColor.a);
+}
+)GLSL";
+
+        // Тела с яркостью грани в вершине (куб): цвет — материал, умноженный
+        // на яркость. Фрагментный шейдер — общий с линиями (kLineFragmentShader).
+        static constexpr const char* kBoxVertexShader = R"GLSL(#version 330 core
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in float aBrightness;
+
+uniform mat4 uViewProjection;
+uniform mat4 uModel;
+uniform vec4 uColor;
+
+out vec4 vColor;
+
+void main()
+{
+    vColor = vec4(uColor.rgb * aBrightness, uColor.a);
+    gl_Position = uViewProjection * (uModel * vec4(aPosition, 1.0));
 }
 )GLSL";
 
@@ -786,6 +983,15 @@ void main()
             mesh.Draw();
         }
 
+        void DrawBoxModel(const Mat4& model, const Color& color)
+        {
+            glUseProgram(boxProgram_);
+            glUniformMatrix4fv(boxViewProjection_, 1, GL_FALSE, viewProjection_.m);
+            glUniformMatrix4fv(boxModel_, 1, GL_FALSE, model.m);
+            glUniform4f(boxColor_, color.r, color.g, color.b, color.a);
+            box_.Draw();
+        }
+
         void AddLineVertex(const Vec3& position, const Vec3& other, const LineVertex& vertex)
         {
             LineVertex& target = lineVertices_.emplace_back(vertex);
@@ -827,14 +1033,19 @@ void main()
 
         detail::Mesh sphere_;                 // сфера единичного радиуса
         detail::Mesh cylinder_;               // цилиндр: радиус 1, вдоль +Y от 0 до 1
+        detail::Mesh box_;                    // куб от -1 до 1 по каждой оси
         GLuint solidProgram_ = 0;
         GLuint lineProgram_ = 0;
+        GLuint boxProgram_ = 0;
         GLint solidViewProjection_ = -1;
         GLint solidView_ = -1;
         GLint solidModel_ = -1;
         GLint solidColor_ = -1;
         GLint lineViewProjection_ = -1;
         GLint lineViewport_ = -1;
+        GLint boxViewProjection_ = -1;
+        GLint boxModel_ = -1;
+        GLint boxColor_ = -1;
         GLuint lineArray_ = 0;
         GLuint lineBuffer_ = 0;
         std::vector<LineVertex> lineVertices_;
