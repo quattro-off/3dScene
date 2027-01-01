@@ -4,6 +4,7 @@
 
 #include "scene/Scene.h"
 #include "panelLayout.h"
+#include "dataDirectories.h"
 #include "ragdoll/iRagdollPlugin.h"
 #include "ragdoll/ragdollInstance.h"
 #include "ragdoll/ragdollManager.h"
@@ -79,11 +80,13 @@ namespace app
     {
         skeletonFiles_.clear();
 
-        // Каталог текущего файла скелета, а пока скелета нет --- каталог данных.
+        // Каталог текущего файла скелета, а пока скелета нет --- каталог данных
+        // анимации (animations/ в каталоге данных приложения).
         const std::string current = host_.skeletonPath();
         const std::filesystem::path directory =
             !current.empty() ? std::filesystem::path(current).parent_path()
-            : std::filesystem::path(dataDirectory_.empty() ? "." : dataDirectory_);
+            : (std::filesystem::path(dataDirectory_.empty() ? "." : dataDirectory_)
+               / app::kAnimationsDirectory);
         std::error_code ec;
         if (std::filesystem::is_directory(directory, ec))
         {

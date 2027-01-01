@@ -15,8 +15,8 @@ option(SCENE3D_BUILD_CHARACTER "Add the character plugin (player and camera rig)
 option(SCENE3D_CTEST_LOAD_TESTS "Register ragdoll_load_tests (500 instances, Release only) in CTest; run manually otherwise" OFF)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
-# the relative path "../skeleton.xml" works when started from VSCode or by
-# double-clicking the exe.
+# the relative path "../animations/skeleton.xml" works when started from VSCode
+# or by double-clicking the exe.
 foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${_cfg} "${CMAKE_BINARY_DIR}")
 endforeach()
@@ -164,22 +164,54 @@ endif()
 
 # --- Подсистема анимации -------------------------------------------------------
 # plugins/animation — источник позы скелета (спецификация —
-# docs/Animation_Plugin_v1.0.md). Шаблон подсистемы: статическая библиотека
-# animation_core с открытыми заголовками; реализована только загрузка скелета
-# (anim::loadSkeleton), остальное — заглушки с TODO. Не зависит от ImGui,
-# OpenGL и Jolt. AnimationSource принимает SkeletonAdapter плагина Ragdoll,
-# поэтому хост создаёт источник только вместе с ним. Сам разбор файла скелета
-# живёт в ядре (skel::loadSkeletonFile): без этой подсистемы скелет загружает
-# вкладка Ragdoll, а вкладка Animation рисуется заглушкой.
+# docs/Animation_Plugin_v1.0.md). Статическая библиотека animation_core с
+# открытыми заголовками. Реализованы загрузка скелета (anim::loadSkeleton),
+# загрузчик клипов *.anim на Assimp (anim::loadAnimationClip, стадия А) и
+# транспорт плеера; поза по трекам и запись поз — заглушки с TODO. Не зависит
+# от ImGui, OpenGL и Jolt. AnimationSource принимает SkeletonAdapter плагина
+# Ragdoll, поэтому хост создаёт источник только вместе с ним. Сам разбор файла
+# скелета живёт в ядре (skel::loadSkeletonFile): без этой подсистемы скелет
+# загружает вкладка Ragdoll, а вкладка Animation рисуется заглушкой.
 if(SCENE3D_BUILD_ANIMATION)
+    include(FetchContent)
+
+    # Assimp (Open Asset Import Library) v6.0.6 читает файлы клипов *.anim —
+    # бинарный дамп сцены Assimp (спецификация Animation v1.0 § 2.1, § 3.3).
+    # Скачивается при первой конфигурации и кэшируется в build/_deps, как Jolt
+    # Physics и Google Test. Значения по умолчанию Assimp проекту не подходят:
+    # он собирается разделяемой библиотекой, со своим набором тестов и с /WX.
+    # Настройки задаются до FetchContent_MakeAvailable (обычные переменные:
+    # option() в дереве Assimp их не переопределяет).
+    set(BUILD_SHARED_LIBS OFF)                      # статическая библиотека, как остальные зависимости
+    set(USE_STATIC_CRT OFF)                         # динамический CRT, как у проекта (/MD, /MDd)
+    set(ASSIMP_BUILD_TESTS OFF)                     # тесты Assimp не собираются
+    set(ASSIMP_INSTALL OFF)                         # используется внутри проекта, без установки
+    set(ASSIMP_WARNINGS_AS_ERRORS OFF)              # сторонний код: без /WX, как imgui и glad
+    set(ASSIMP_INJECT_DEBUG_POSTFIX OFF)
+    set(ASSIMP_NO_EXPORT ON)                        # экспорт не нужен, только чтение
+    set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF)  # из импортёров нужен только assbin (§ 3.3)
+    set(ASSIMP_BUILD_ASSBIN_IMPORTER ON)
+
+    FetchContent_Declare(assimp
+        URL https://github.com/assimp/assimp/archive/refs/tags/v6.0.6.zip
+    )
+    FetchContent_MakeAvailable(assimp)              # цель assimp::assimp
+
     add_library(animation_core STATIC
         plugins/animation/src/animationSkeleton.cpp
         plugins/animation/src/animationLoader.cpp
+        plugins/animation/src/animationBlend.cpp
+        plugins/animation/src/luaTable.cpp
         plugins/animation/src/animationPlayer.cpp
         plugins/animation/src/animationSource.cpp
     )
 
-    target_link_libraries(animation_core PUBLIC scene3d_core)
+    # Assimp — закрытая зависимость: его заголовки нужны только
+    # animationLoader.cpp (§ 4.2) и не переходят в цели приложения.
+    target_link_libraries(animation_core
+        PUBLIC scene3d_core
+        PRIVATE assimp::assimp
+    )
 
     target_include_directories(animation_core PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/plugins/animation/include"
@@ -346,7 +378,7 @@ if(SCENE3D_BUILD_TESTS)
         target_compile_options(scene3d_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
     endif()
 
-    add_test(NAME scene3d_tests COMMAND scene3d_tests "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml")
+    add_test(NAME scene3d_tests COMMAND scene3d_tests "${CMAKE_CURRENT_SOURCE_DIR}/animations/skeleton.xml")
 
     if(SCENE3D_BUILD_RAGDOLL)
         # Тесты плагина Ragdoll: пути к скелету и к профилю передаются аргументами,
@@ -377,7 +409,7 @@ if(SCENE3D_BUILD_TESTS)
         endif()
 
         add_test(NAME ragdoll_tests COMMAND ragdoll_tests
-            "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/animations/skeleton.xml"
             "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml")
 
         # Нагрузочные тесты (спецификация § 21.4): 1, 10, 50, 100, 250 и 500
@@ -397,23 +429,29 @@ if(SCENE3D_BUILD_TESTS)
 
         if(SCENE3D_CTEST_LOAD_TESTS)
             add_test(NAME ragdoll_load_tests COMMAND ragdoll_load_tests
-                "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml"
+                "${CMAKE_CURRENT_SOURCE_DIR}/animations/skeleton.xml"
                 "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml")
         endif()
     endif()
 
     if(SCENE3D_BUILD_ANIMATION)
-        # Тесты шаблона подсистемы анимации (спецификация Animation v1.0 § 2.4,
-        # § 6): заглушки загрузчика, транспорт плеера, bind-поза и возврат в неё.
-        # Шпион-адаптер (testUtils.h) построен на заголовочном интерфейсе плагина
+        # Тесты подсистемы анимации (спецификация Animation v1.0 § 6): загрузка
+        # скелета, транспорт плеера, bind-поза, загрузчик клипов на Assimp
+        # (реальные клипы каталога и синтетические assbin-файлы) и загрузчик
+        # бленд-спейсов из *.lua (реальный файл и синтетические). Шпион-адаптер
+        # (testUtils.h) построен на заголовочном интерфейсе плагина
         # Ragdoll --- линковка ragdoll_core не требуется.
         add_executable(animation_tests
             plugins/animation/tests/testMain.cpp
             plugins/animation/tests/testAnimationSkeleton.cpp
             plugins/animation/tests/testAnimationTemplate.cpp
+            plugins/animation/tests/testAnimationLoader.cpp
+            plugins/animation/tests/testAnimationBlend.cpp
         )
 
-        target_link_libraries(animation_tests PRIVATE animation_core GTest::gtest)
+        # Assimp подключается к тестам напрямую, как Jolt к ragdoll_tests: тест
+        # сборки импортёра assbin вызывает Assimp::Importer (заголовки Assimp).
+        target_link_libraries(animation_tests PRIVATE animation_core assimp::assimp GTest::gtest)
 
         # SkeletonAdapter — только заголовочный интерфейс (абстрактный класс):
         # шпион-адаптеру линковка ragdoll_core не нужна.
@@ -424,8 +462,14 @@ if(SCENE3D_BUILD_TESTS)
             target_compile_options(animation_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
         endif()
 
+        # Пути к скелету, тестовому клипу и бленд-спейсу --- аргументами, как
+        # путь к скелету у scene3d_tests. Файлы --- каталог данных animations/
+        # (§ 2); переданные аргументами, они проверяются на месте: исчезнувший
+        # эталонный файл --- ошибка набора тестов, а не пропущенные тесты.
         add_test(NAME animation_tests COMMAND animation_tests
-            "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml")
+            "${CMAKE_CURRENT_SOURCE_DIR}/animations/skeleton.xml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/animations/Stand_Idle_Short.anim"
+            "${CMAKE_CURRENT_SOURCE_DIR}/animations/bs_move_simple.lua")
     endif()
 
     if(SCENE3D_BUILD_CHARACTER)
@@ -502,7 +546,7 @@ if(SCENE3D_BUILD_TESTS)
         endif()
 
         add_test(NAME gui_tests COMMAND gui_tests
-            "${CMAKE_CURRENT_SOURCE_DIR}/skeleton.xml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/animations/skeleton.xml"
             "${CMAKE_CURRENT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml")
     endif()
 endif()

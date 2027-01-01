@@ -2,52 +2,19 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
-#include <cstdio>
 #include <filesystem>
 #include <string>
 
 #include "animation/animationSkeleton.h"
 
-// Загрузка скелета подсистемой анимации (спецификация Animation v1.0 § 4.6) ---
-// единственная реализованная возможность шаблона: файл skeleton.xml и
-// COLLADA-документы минимальной структуры, отказ с текстом причины.
+// Загрузка скелета подсистемой анимации (спецификация Animation v1.0 § 4.6):
+// файл skeleton.xml и COLLADA-документы минимальной структуры, отказ с текстом
+// причины.
 
 namespace
 {
     using anim::loadSkeleton;
-
-    // Временный файл с содержимым; удаляется в деструкторе.
-    class TempFile
-    {
-    public:
-        explicit TempFile(const std::string& contents)
-        {
-            static unsigned counter = 0;
-            const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-            path_ = std::filesystem::temp_directory_path()
-                  / ("scene3d_animation_" + std::to_string(stamp) + "_"
-                     + std::to_string(counter++) + ".xml");
-
-            FILE* file = nullptr;
-            errno_t opened = fopen_s(&file, path_.string().c_str(), "wb");
-            if (opened == 0 && file != nullptr)
-            {
-                std::fputs(contents.c_str(), file);
-                std::fclose(file);
-            }
-        }
-
-        ~TempFile() { std::error_code ec; std::filesystem::remove(path_, ec); }
-
-        TempFile(const TempFile&) = delete;
-        TempFile& operator=(const TempFile&) = delete;
-
-        std::string path() const { return path_.string(); }
-
-    private:
-        std::filesystem::path path_;
-    };
+    using test::TempFile;
 
     // COLLADA-сцена с одним корневым узлом: matrix --- строка матрицы 4x4.
     std::string colladaWithRootMatrix(const std::string& matrix)

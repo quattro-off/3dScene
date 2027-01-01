@@ -36,8 +36,9 @@
 namespace test
 {
     // Пути к skeleton.xml и к профилю typeV_human.xml: задаются в main()
-    // из argv[1] и argv[2]; по умолчанию файлы ищутся относительно каталога
-    // приложения.
+    // из argv[1] и argv[2]; по умолчанию --- ../animations/skeleton.xml и
+    // ../plugins/ragdoll/profiles/typeV_human.xml относительно рабочего
+    // каталога (build/), как у приложения.
     ed::string& skeletonPath();
     ed::string& profilePath();
 
@@ -51,10 +52,18 @@ namespace test
         return std::string(profilePath().c_str());
     }
 
-    // Каталог данных приложения — каталог skeleton.xml (корень репозитория).
-    inline std::string dataDirectory()
+    // Каталог данных анимации --- каталог skeleton.xml (animations/): из него
+    // вкладка Animation берёт список файлов скелета до первой загрузки.
+    inline std::string animationDirectory()
     {
         return std::filesystem::path(skeletonPathText()).parent_path().string();
+    }
+
+    // Каталог данных приложения --- над каталогом анимации (корень
+    // репозитория): в нём лежат plugins/ragdoll/profiles/.
+    inline std::string dataDirectory()
+    {
+        return std::filesystem::path(animationDirectory()).parent_path().string();
     }
 
     // Поворот вокруг оси X, Y или Z на угол (радианы).
@@ -112,7 +121,7 @@ namespace test
             ImGuiHeadless::SetUp();
             ASSERT_TRUE(host.initialize());
             ragdollPanel = std::make_unique<app::RagdollPanel>(host, dataDirectory());
-            animationPanel = std::make_unique<app::AnimationPanel>(host, dataDirectory());
+            animationPanel = std::make_unique<app::AnimationPanel>(host, animationDirectory());
             animationPanel->attachRagdollPanel(*ragdollPanel);
             editor = std::make_unique<app::EditorPanel>(host);
             editor->attachRagdollPanel(*ragdollPanel);

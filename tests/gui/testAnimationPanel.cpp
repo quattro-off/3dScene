@@ -45,7 +45,7 @@ TEST_F(EditorFixture, FramesDoNotLoadSkeletonByThemselves)
 TEST_F(EditorFixture, SkeletonListStartsFromDataDirectory)
 {
     // § 11.3.1: пока скелет не загружен, список — *.xml каталога данных
-    // приложения; по умолчанию выбран skeleton.xml.
+    // анимации (animations/); по умолчанию выбран skeleton.xml.
     const auto& ui = animationPanel->uiStateForTests();
     ASSERT_FALSE(ui.skeletonFiles.empty());
 
@@ -57,10 +57,10 @@ TEST_F(EditorFixture, SkeletonListStartsFromDataDirectory)
     ASSERT_LT(ui.skeletonChoice, static_cast<int>(ui.skeletonFiles.size()));
     EXPECT_EQ(ui.skeletonFiles[ui.skeletonChoice], *defaultFile);
 
-    // Каталог списка — каталог данных, а не рабочий каталог.
+    // Каталог списка — каталог данных анимации, а не рабочий каталог.
     const std::filesystem::path listed(*defaultFile);
     EXPECT_EQ(listed.parent_path().lexically_normal(),
-              std::filesystem::path(test::dataDirectory()).lexically_normal());
+              std::filesystem::path(test::animationDirectory()).lexically_normal());
 }
 
 TEST_F(EditorFixture, SkeletonLoadedOutsidePanelResetsPanelState)

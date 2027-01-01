@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "animation/animationLoader.h"
 #include "animation/animationSource.h"
 
 namespace
@@ -20,33 +19,8 @@ namespace
 }
 
 // Тесты шаблона подсистемы анимации (спецификация Animation v1.0 § 2.4, § 6):
-// наполнение плагина не определено. Работают захват bind-позы загруженного скелета,
-// возврат в неё и транспорт плеера; заглушки честно сообщают «не реализовано».
-
-TEST_F(AnimationFixture, ClipLoaderReportsThatItIsNotImplemented)
-{
-    // Клип не загружается, ошибка называет причину, объект клипа не меняется.
-    AnimationClip clip;
-    clip.name = "unchanged";
-    clip.fps = 42;
-    clip.duration = 7.0;
-
-    std::string error;
-    EXPECT_FALSE(anim::loadAnimationClip("clip.xml", skeleton, clip, error));
-    EXPECT_NE(error.find("не реализовано"), std::string::npos) << error;
-    EXPECT_EQ(clip.name, "unchanged");
-    EXPECT_EQ(clip.fps, 42);
-    EXPECT_DOUBLE_EQ(clip.duration, 7.0);
-    EXPECT_TRUE(clip.tracks.empty());
-
-    // Каталог клипов не сканируется, список не меняется.
-    std::vector<std::string> files{"keep"};
-    error.clear();
-    EXPECT_FALSE(anim::scanAnimationDirectory("animations", files, error));
-    EXPECT_NE(error.find("не реализовано"), std::string::npos) << error;
-    ASSERT_EQ(files.size(), 1u);
-    EXPECT_EQ(files.front(), "keep");
-}
+// наполнение плагина не определено. Работают захват bind-позы загруженного
+// скелета, возврат в неё и транспорт плеера; поза по трекам --- заглушка.
 
 TEST_F(AnimationFixture, PlayerWithoutClipKeepsTimeAndGivesBindPose)
 {

@@ -11,7 +11,7 @@ namespace test
 {
     ed::string& skeletonPath()
     {
-        static ed::string value = "../skeleton.xml";
+        static ed::string value = "../animations/skeleton.xml";
         return value;
     }
 }

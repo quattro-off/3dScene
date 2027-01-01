@@ -69,7 +69,9 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 ├── SDL3/                   — SDL3 3.4.22: заголовки, библиотека импорта, SDL3.dll
 ├── imgui/                  — Dear ImGui 1.93.1: ядро, бэкенды SDL3 и OpenGL3, шрифт
 ├── glad/                   — загрузчик функций OpenGL 3.3 Core (сгенерирован)
-├── skeleton.xml            — модель скелета (COLLADA-подмножество)
+├── animations/             — каталог данных анимации: skeleton.xml (модель
+│                             скелета, COLLADA-подмножество), клипы *.anim и
+│                             бленд-спейсы *.lua — входы animation_tests
 ├── CMakeLists.txt
 └── CMakePresets.json
 ```
@@ -88,8 +90,10 @@ ImGui) и `ragdoll_plugin` (точка входа и жизненный цикл
 
 Подсистема анимации (`plugins/animation`) — шаблон плагина: статическая
 библиотека `animation_core` с открытыми заголовками (не зависит от ImGui,
-OpenGL и Jolt); реализована загрузка скелета, остальное — заглушки с TODO
-(спецификация — `docs/Animation_Plugin_v1.0.md`).
+OpenGL и Jolt); реализованы загрузка скелета, загрузчик клипов `*.anim` на
+Assimp (`anim::loadAnimationClip`) и загрузчик бленд-спейсов из Lua-файлов
+(`anim::loadBlendSpace`, без интерпретатора Lua), остальное — заглушки с
+TODO (спецификация — `docs/Animation_Plugin_v1.0.md`).
 
 Плагин персонажа (`plugins/character`) — персонаж с ружьём и решатель камеры:
 статическая библиотека `character_core` (математика позы, скалярный решатель,
@@ -107,9 +111,9 @@ OpenGL и Jolt); реализована загрузка скелета, ост�
 - Для сборки с плагином Ragdoll — процессор с **AVX2**: Jolt Physics по
   умолчанию компилируется с наборами инструкций AVX2
 
-SDL3, Dear ImGui, glad и шрифт интерфейса уже в репозитории; Google Test и
-Jolt Physics скачиваются CMake'ом при первой конфигурации (нужна сеть один
-раз, дальше используется кэш в `build/_deps`).
+SDL3, Dear ImGui, glad и шрифт интерфейса уже в репозитории; Google Test,
+Jolt Physics и Assimp скачиваются CMake'ом при первой конфигурации (нужна
+сеть один раз, дальше используется кэш в `build/_deps`).
 
 ## Сборка
 
@@ -124,11 +128,12 @@ ctest --preset debug              # тесты (release — для релизн�
 Результат: `build/scene3d.exe` (приложение) и исполняемые файлы тестов:
 `scene3d_tests.exe`, `ragdoll_tests.exe`, `animation_tests.exe`,
 `character_tests.exe`, `gui_tests.exe`. Первая сборка с плагином дольше
-остальных: Jolt Physics компилируется отдельной целью `Jolt`.
+остальных: Jolt Physics компилируется отдельной целью `Jolt`, Assimp —
+целью `assimp` (только импортёр assbin, остальное отключено).
 Рядом с приложением лежат `SDL3.dll` и шрифт интерфейса `Roboto-Medium.ttf` —
 оба копируются туда после сборки. Исполняемые файлы кладутся прямо в
-`build/`, поэтому относительный путь `../skeleton.xml` работает при запуске
-из `build/`.
+`build/`, поэтому относительный путь `../animations/skeleton.xml` работает
+при запуске из `build/`.
 
 | Опция | По умолчанию | Описание |
 |---|---|---|
@@ -140,18 +145,19 @@ ctest --preset debug              # тесты (release — для релизн�
 
 ### Сторонние библиотеки приложения
 
-Лежат в репозитории, кроме Jolt Physics (он скачивается); SDL3 — готовая
-динамическая библиотека, остальное собирается из исходников отдельными целями
-CMake (`imgui`, `glad`, `Jolt`) без `/W4`: предупреждения стороннего кода не
-смешиваются с предупреждениями проекта.
+Лежат в репозитории, кроме Jolt Physics и Assimp (они скачиваются); SDL3 —
+готовая динамическая библиотека, остальное собирается из исходников отдельными
+целями CMake (`imgui`, `glad`, `Jolt`, `assimp`) без `/W4`: предупреждения
+стороннего кода не смешиваются с предупреждениями проекта.
 
 | Что | Где | Назначение | Лицензия |
 |---|---|---|---|
-| [SDL3](https://www.libsdl.org/) 3.4.22 | `SDL3/` | окно, ввод, контекст OpenGL. Для запуска exe на другой машине нужны `SDL3.dll`, шрифт и `skeleton.xml` | zlib (`SDL3/LICENSE.txt`) |
+| [SDL3](https://www.libsdl.org/) 3.4.22 | `SDL3/` | окно, ввод, контекст OpenGL. Для запуска exe на другой машине нужны `SDL3.dll`, шрифт и каталог `animations/` (там `skeleton.xml`) | zlib (`SDL3/LICENSE.txt`) |
 | [Dear ImGui](https://github.com/ocornut/imgui) 1.93.1, ветка docking | `imgui/` | интерфейс: FPS, подсказка управления, подписи сцены. Ядро и бэкенды SDL3 (`imgui_impl_sdl3`), OpenGL3 (`imgui_impl_opengl3`). Без демо и докинга | MIT (`imgui/LICENSE.txt`) |
 | [Roboto Medium](https://fonts.google.com/specimen/Roboto) | `imgui/misc/fonts/` | шрифт интерфейса: латиница и кириллица (встроенный шрифт ImGui кириллицы не содержит) | Apache 2.0 (`LICENSE-Roboto.txt` там же) |
 | glad 2.0.8 | `glad/` | загрузчик функций OpenGL 3.3 Core для собственной отрисовки сцены | WTFPL/CC0 и Apache 2.0 (`glad/LICENSE.txt`) |
 | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7.0 | `build/_deps` (скачивается) | физический движок плагина Ragdoll: статическая библиотека `Jolt` в режиме двойной точности, с динамическим CRT и только с CPU-вычислениями. Компилируется со своими флагами (AVX2); они приходят только в цели, подключённые к Jolt напрямую (`ragdoll_core`, `ragdoll_tests`, `gui_tests`), и не переходят в остальные цели проекта | MIT |
+| [Assimp](https://github.com/assimp/assimp) 6.0.6 | `build/_deps` (скачивается) | чтение файлов анимаций `*.anim` (бинарный дамп сцены Assimp) подсистемой анимации: статическая библиотека `assimp`, только импортёр assbin, без экспортёров, с динамическим CRT. Закрытая зависимость `animation_core` — заголовки Assimp нужны только `animationLoader.cpp` и тесту сборки импортёра (`animation_tests`) | BSD-3-Clause |
 
 `glad/` — сгенерированный код. Получен генератором
 [glad2](https://github.com/Dav1dde/glad) 2.0.8 командой (из корня
@@ -179,8 +185,9 @@ cd build
 scene3d.exe
 ```
 
-Скелет ищется по относительному пути `../skeleton.xml`; если загрузить его не
-удалось, программа сообщает об этом в stderr и завершается с кодом 1. Шрифт
+Скелет на старте не загружается: вкладка Animation берёт список файлов
+скелета из `../animations/` (каталог данных анимации; оттуда же клипы и
+бленд-спейсы), профиль Ragdoll — из `plugins/ragdoll/profiles/`. Шрифт
 интерфейса ищется рядом с exe; если его нет, берётся встроенный шрифт ImGui
 (без кириллицы) и в консоль выводится сообщение.
 
@@ -464,7 +471,7 @@ Google Test v1.18.0 (подключён через `FetchContent`). Запуск
 
 ```bash
 ctest --preset debug            # или release
-build/scene3d_tests.exe ../skeleton.xml          # из build/
+build/scene3d_tests.exe ../animations/skeleton.xml  # из build/
 build/scene3d_tests.exe --gtest_filter=Loader.*  # один набор
 ```
 
@@ -490,7 +497,7 @@ build/scene3d_tests.exe --gtest_filter=Loader.*  # один набор
 | Цель | Тестов | Исходники и что проверяют |
 |---|---|---|
 | `ragdoll_tests` | 112 | `plugins/ragdoll/tests/` — плагин, менеджер, профили, адаптер скелета, преобразование поз, физическое ядро |
-| `animation_tests` | 11 | `plugins/animation/tests/` — загрузка скелета, шаблон подсистемы |
+| `animation_tests` | 48 | `plugins/animation/tests/` — загрузка скелета, транспорт плеера и bind-поза, загрузчик клипов (реальные клипы `animations/` и синтетические assbin-файлы) и сканирование каталога, загрузчик бленд-спейсов (реальный `animations/bs_move_simple.lua` и синтетические Lua-файлы), наличие файлов-аргументов |
 | `character_tests` | 183 | `plugins/character/tests/` — решатель камеры, персонаж, Locomotion, позы модели, оружие, игрок |
 | `gui_tests` | 30 | `tests/gui/` — хост сцены и панели редактора с headless ImGui |
 

@@ -2,6 +2,7 @@
 #include "drawSkeleton.h"
 #include "scene/Scene.h"
 #include "sceneRender.h"
+#include "dataDirectories.h"
 
 #if defined(SCENE3D_BUILD_RAGDOLL) || defined(SCENE3D_BUILD_ANIMATION)
 #include "editorPanel.h"
@@ -31,9 +32,8 @@
 namespace
 {
     // Каталог данных приложения — над каталогом исполняемого файла (build/):
-    // skeleton.xml и plugins/ragdoll/profiles/. Отсюда вкладка Animation
-    // берёт список файлов скелета до первой загрузки. SDL_GetBasePath()
-    // возвращает путь с конечным разделителем и владеет им сам.
+    // animations/ (skeleton.xml, клипы, бленд-спейсы) и plugins/ragdoll/profiles/.
+    // SDL_GetBasePath() возвращает путь с конечным разделителем и владеет им сам.
     std::string dataDirectory()
     {
         const char* base = SDL_GetBasePath();
@@ -42,6 +42,18 @@ namespace
         const std::filesystem::path executableDirectory(base);
         return executableDirectory.parent_path().parent_path().string();
     }
+
+#if defined(SCENE3D_BUILD_ANIMATION)
+    // Каталог данных анимации — animations/ в каталоге данных приложения:
+    // skeleton.xml, клипы *.anim и бленд-спейсы *.lua. Отсюда вкладка Animation
+    // берёт список файлов скелета до первой загрузки.
+    std::string animationDirectory(const std::string& dataDirectory)
+    {
+        if (dataDirectory.empty())
+            return std::string();
+        return (std::filesystem::path(dataDirectory) / app::kAnimationsDirectory).string();
+    }
+#endif
 
 #if defined(SCENE3D_BUILD_CHARACTER)
     const char* const  kHint = "WASD: walk, Space: run, Ctrl: sprint, C: crouch, X: prone | hold RMB: look | "
@@ -90,7 +102,7 @@ namespace
         editor.attachRagdollPanel(ragdoll);
 #endif
 #if defined(SCENE3D_BUILD_ANIMATION)
-        app::AnimationPanel animation{host, data};
+        app::AnimationPanel animation{host, animationDirectory(data)};
 #if defined(SCENE3D_BUILD_RAGDOLL)
         animation.attachRagdollPanel(ragdoll);
 #endif
@@ -222,7 +234,7 @@ int main()
     editor.attachRagdollPanel(ragdoll);
 #endif
 #if defined(SCENE3D_BUILD_ANIMATION)
-    app::AnimationPanel animation{host, data};
+    app::AnimationPanel animation{host, animationDirectory(data)};
 #if defined(SCENE3D_BUILD_RAGDOLL)
     animation.attachRagdollPanel(ragdoll);
 #endif

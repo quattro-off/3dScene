@@ -120,7 +120,7 @@ TEST_F(BareSceneFixture, DockDrawsWithoutSkeletonAndPlugin)
 TEST_F(BareSceneFixture, AnimationPanelDrawsWithoutSkeleton)
 {
     // Сцена пуста: секция «Скелет» предлагает загрузку и рисует без падения.
-    app::AnimationPanel panel(host, test::dataDirectory());
+    app::AnimationPanel panel(host, test::animationDirectory());
     editor.attachAnimationPanel(panel);
 
     runFrames(3);

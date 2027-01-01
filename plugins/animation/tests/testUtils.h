@@ -1,14 +1,18 @@
 #pragma once
 
-// Общие помощники тестов шаблона подсистемы анимации (спецификация Animation
-// v1.0 § 2.4, § 6): фикстура со скелетом, шпион-адаптер, считающий обращения
-// к отсчётам позы, сравнение кватернионов.
+// Общие помощники тестов подсистемы анимации (спецификация Animation v1.0
+// § 6): фикстура со скелетом, пути к тестовым файлам, шпион-адаптер,
+// считающий обращения к отсчётам позы, временные файлы и каталоги,
+// сравнение кватернионов.
 
 #include <ed/string.h>
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <filesystem>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -27,9 +31,23 @@
 
 namespace test
 {
-    // Путь к skeleton.xml: задаётся в main() из argv[1]; по умолчанию файл
-    // ищется рядом с исполняемым файлом, как и у приложения.
+    // Путь к skeleton.xml: задаётся в main() из argv[1]; по умолчанию ---
+    // ../animations/skeleton.xml относительно рабочего каталога (build/).
     ed::string& skeletonPath();
+
+    // Путь к эталонному клипу animations/Stand_Idle_Short.anim: задаётся в
+    // main() из argv[2]. Тесты по реальным клипам пропускаются, если файла нет
+    // (переданный аргументом, он проверяется тестом FilesFromArgumentsExist).
+    std::string& clipPath();
+
+    // Путь к тестовому бленд-спейсу animations/bs_move_simple.lua: задаётся
+    // в main() из argv[3].
+    std::string& blendPath();
+
+    // Пути переданы аргументами командной строки (CTest), а не взяты по
+    // умолчанию: исчезнувший файл тогда — ошибка набора тестов.
+    bool& clipArgumentGiven();
+    bool& blendArgumentGiven();
 
     // Поворот вокруг оси X, Y или Z на угол (радианы).
     inline osg::Quatd rot(char axis, double angle)
@@ -96,6 +114,90 @@ namespace test
 
     private:
         const skel::Skeleton& skeleton_;
+    };
+
+    // Уникальное имя во временном каталоге: метка времени и счётчик.
+    inline std::filesystem::path uniqueTempPath(const char* prefix, const char* suffix)
+    {
+        static unsigned counter = 0;
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        return std::filesystem::temp_directory_path()
+             / (std::string(prefix) + std::to_string(stamp) + "_" + std::to_string(counter++) + suffix);
+    }
+
+    // Временный файл с содержимым (текст или байты); удаляется в деструкторе.
+    class TempFile
+    {
+    public:
+        explicit TempFile(const std::string& contents, const char* extension = ".xml")
+            : path_(uniqueTempPath("scene3d_animation_", extension))
+        {
+            FILE* file = nullptr;
+            errno_t opened = fopen_s(&file, path_.string().c_str(), "wb");
+            if (opened == 0 && file != nullptr)
+            {
+                std::fwrite(contents.data(), 1, contents.size(), file);
+                std::fclose(file);
+            }
+        }
+
+        ~TempFile() { std::error_code ec; std::filesystem::remove(path_, ec); }
+
+        TempFile(const TempFile&) = delete;
+        TempFile& operator=(const TempFile&) = delete;
+
+        std::string path() const { return path_.string(); }
+
+    private:
+        std::filesystem::path path_;
+    };
+
+    // Временный каталог; удаляется в деструкторе вместе с содержимым.
+    class TempDirectory
+    {
+    public:
+        TempDirectory() : path_(uniqueTempPath("scene3d_animation_dir_", ""))
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(path_, ec);
+        }
+
+        ~TempDirectory() { std::error_code ec; std::filesystem::remove_all(path_, ec); }
+
+        TempDirectory(const TempDirectory&) = delete;
+        TempDirectory& operator=(const TempDirectory&) = delete;
+
+        std::string path() const { return path_.string(); }
+
+        // Полный путь к элементу каталога.
+        std::string file(const char* name) const { return (path_ / name).string(); }
+
+        // Файл внутри каталога (по умолчанию пустой).
+        void makeFile(const char* name, const std::string& contents = std::string()) const
+        {
+            const std::filesystem::path filePath = path_ / name;
+            if (!filePath.parent_path().empty())
+            {
+                std::error_code ec;
+                std::filesystem::create_directories(filePath.parent_path(), ec);
+            }
+            FILE* file = nullptr;
+            errno_t opened = fopen_s(&file, filePath.string().c_str(), "wb");
+            if (opened == 0 && file != nullptr)
+            {
+                std::fwrite(contents.data(), 1, contents.size(), file);
+                std::fclose(file);
+            }
+        }
+
+        void makeDirectory(const char* name) const
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(path_ / name, ec);
+        }
+
+    private:
+        std::filesystem::path path_;
     };
 } // namespace test
 

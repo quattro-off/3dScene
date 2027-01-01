@@ -90,8 +90,8 @@ namespace app
         }
     } // namespace
 
-    AnimationPanel::AnimationPanel(scene::Scene& host, const std::string& dataDirectory)
-        : host_(host), dataDirectory_(dataDirectory)
+    AnimationPanel::AnimationPanel(scene::Scene& host, const std::string& animationDirectory)
+        : host_(host), animationDirectory_(animationDirectory)
     {
         // Список файлов готов к первому кадру: скелет загружается только здесь.
         scanSkeletonFiles(host);
@@ -117,12 +117,12 @@ namespace app
     {
         ui_.skeletonFiles.clear();
 
-        // Каталог текущего файла скелета (§ 11.3.1); пока скелет не загружен —
-        // каталог данных приложения.
+        // Каталог данных анимации (§ 11.3.1), пока скелет не загружен ---
+        // animations/ в каталоге данных приложения: skeleton.xml, клипы, бленд-спейсы.
         const std::string current = host.skeletonPath();
         const std::filesystem::path directory =
             !current.empty() ? std::filesystem::path(current).parent_path()
-            : std::filesystem::path(dataDirectory_.empty() ? "." : dataDirectory_);
+            : std::filesystem::path(animationDirectory_.empty() ? "." : animationDirectory_);
         ui_.skeletonDirectory = directory.string();
 
         std::error_code ec;
@@ -358,7 +358,9 @@ namespace app
 
     void AnimationPanel::drawClipsSection()
     {
-        // Заглушка шаблона: загрузчик клипов не реализован (Animation § 2.4, § 4.2);
+        // Заглушка шаблона: список клипов и выбор — стадия 3 (Animation § 8).
+        // Загрузчик клипов в ядре реализован (anim::scanAnimationDirectory,
+        // anim::loadAnimationClip, Animation § 4.2), но панель его не вызывает;
         // компоновка секции зафиксирована.
         ImGui::BeginDisabled(true);
         ImGui::Button("Загрузить анимации...");
@@ -370,8 +372,8 @@ namespace app
     {
         anim::AnimationSource* source = host.animationSource();
 
-        // Транспорт плеера — заглушка: клипов нет (загрузчик не реализован),
-        // пускать нечего. Время и длительность — реальные значения плеера.
+        // Транспорт плеера — заглушка: секция «Анимации» не загружает клипы
+        // (стадия 3), пускать нечего. Время и длительность — реальные значения плеера.
         ImGui::BeginDisabled(true);
         ImGui::Button("Пуск");
         layout::SameLineIfFits("Пауза");

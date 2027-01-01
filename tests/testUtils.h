@@ -21,8 +21,8 @@ namespace test
     constexpr double kPi = std::numbers::pi;
     constexpr double kDeg = kPi / 180.0;
 
-    // Путь к skeleton.xml: задаётся в main() из argv[1]; по умолчанию файл
-    // ищется рядом с исполняемым файлом, как и у приложения.
+    // Путь к skeleton.xml: задаётся в main() из argv[1]; по умолчанию ---
+    // ../animations/skeleton.xml относительно рабочего каталога (build/).
     ed::string& skeletonPath();
 
     // Поворот вокруг оси X, Y или Z.

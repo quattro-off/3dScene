@@ -32,7 +32,8 @@
 namespace test
 {
     // Пути к skeleton.xml и к профилю typeV_human.xml: задаются в main() из argv[1]
-    // и argv[2]; по умолчанию файлы ищутся относительно каталога приложения.
+    // и argv[2]; по умолчанию --- ../animations/skeleton.xml и
+    // ../plugins/ragdoll/profiles/typeV_human.xml относительно рабочего каталога (build/).
     ed::string& skeletonPath();
     ed::string& profilePath();
 
