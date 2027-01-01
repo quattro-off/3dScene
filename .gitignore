@@ -1,6 +1,8 @@
 # Сборка
 build/
 out/
+.zcode/
+docs/tests/
 
 # Файлы CMake и MSVC — если конфигурировать не в build/
 CMakeCache.txt

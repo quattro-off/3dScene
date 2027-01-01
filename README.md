@@ -80,6 +80,9 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 ├── plugins/character/      — плагин персонажа: персонаж с ружьём и решатель
 │   │                         камеры (открытые заголовки include/ и camera/,
 │   │                         src, тесты)
+├── plugins/wos/            — ядро World Object System: объекты мира, режимы
+│   │                         сцены, Scene File (открытые заголовки include/wos,
+│   │                         src, тесты)
 ├── tests/                  — Google Test (цель scene3d_tests) и tests/gui/
 │                             (цель gui_tests)
 ├── osgMath/                — математика Vec3d, Quatd, Matrixd (сторонний форк);
@@ -91,7 +94,11 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 ├── animations/             — каталог данных анимации: skeleton.xml (модель
 │                             скелета, COLLADA-подмножество), клипы *.anim и
 │                             бленд-спейсы *.lua — входы animation_tests
-├── CMakeLists.txt
+├── CMakeLists.txt         — корневой файл сборки: опции, SDL3, Google Test и
+│                             порядок каталогов; цели описаны в CMakeLists.txt
+│                             каталогов библиотек (core/, osgMath/, imgui/,
+│                             glad/, plugins/*/), приложений (source/) и
+│                             тестов (tests/); тесты плагина — в файле плагина
 └── CMakePresets.json
 ```
 
@@ -121,16 +128,22 @@ TODO (спецификация — `docs/Animation_Plugin_v1.0.md`).
 вендорен в репозиторий. Плагин подключает игровое приложение `scene3d_editor`,
 оно же реализует цикл игрока (`source/scene3d_editor.cpp`).
 
-Система объектов мира (World Object System, WOS) — проект ТЗ, пока не
-реализовано: объекты мира (Character, Physical/Static/Structural Asset,
-ObjectID, DamageSystem), режимы сцены Edit / Simulation / Pause, загрузка и
-сохранение Scene File, вкладка `World` в общей док-колонке редактора.
-Документы — в `docs/Character/`: `World_Object_System_Classes_v0.1.md`
-(структура классов), `World_Object_System_Engine_Logic_v0.1.md` (загрузка,
-режимы, сохранение), `World_Object_System_GUI_v0.1.md` (GUI редактора).
-Игровое приложение `scene3d_editor` — вход в состояние `Simulation` этого ТЗ:
-сейчас оно запускает цикл персонажа; объекты мира, Scene File, baseline, Pause
-и Stop ещё не реализованы.
+Система объектов мира (World Object System, WOS) — по ТЗ в `docs/Character/`
+(`World_Object_System_Classes_v0.1.md`, `World_Object_System_Engine_Logic_v0.1.md`,
+`World_Object_System_GUI_v0.1.md`). Реализовано **ядро** (`plugins/wos`,
+библиотека `wos_core`, пространство имён `wos`; зависит только от osgMath, tinyxml2
+и стандартной библиотеки — без SDL3, OpenGL, ImGui и Jolt): объекты мира (Character,
+Physical/Static/Structural Asset) с устойчивыми `ObjectID`, компонентами и
+контроллерами (Player / Script / Hybrid / AI-обёртка), реестр, фабрика, жизненный
+цикл с безопасной очередью, `DamageSystem`, режимы сцены Edit / Simulation / Pause
+с фиксированным шагом, `SimulationBaseline` и Stop-восстановление, загрузка и
+атомарное сохранение Scene File (XML). Устройство — в разделе «Система объектов
+мира». Ещё не реализовано: физика тел ассетов (описания тел и коллизий уже есть,
+Jolt подключается через интерфейс `IPhysicsStep`), GUI (панель режимов, дерево
+объектов, инспектор, вкладка `World`), интеграция с `scene::Scene` и приложениями,
+привязка Character к `character::Player`, Animation и Ragdoll. Игровое приложение
+`scene3d_editor` — вход в состояние `Simulation` этого ТЗ: сейчас оно запускает
+цикл персонажа; объекты мира в нём появятся с интеграцией WOS.
 
 ## Требования
 
@@ -159,7 +172,7 @@ ctest --preset debug              # тесты (release — для релизн�
 `build/scene3d_editor.exe` (та же сцена в игровом режиме; не собирается при
 `SCENE3D_BUILD_CHARACTER=OFF`) — и исполняемые файлы тестов:
 `scene3d_tests.exe`, `ragdoll_tests.exe`, `animation_tests.exe`,
-`character_tests.exe`, `gui_tests.exe`. Первая сборка с плагином дольше
+`character_tests.exe`, `gui_tests.exe`, `wos_tests.exe`. Первая сборка с плагином дольше
 остальных: Jolt Physics компилируется отдельной целью `Jolt`, Assimp —
 целью `assimp` (только импортёр assbin, остальное отключено).
 Рядом с исполняемыми файлами лежат `SDL3.dll` и шрифт интерфейса
@@ -173,6 +186,7 @@ ctest --preset debug              # тесты (release — для релизн�
 | `SCENE3D_BUILD_RAGDOLL` | `ON` | строить плагин Ragdoll (`ragdoll_core`, `ragdoll_plugin`, а при включённых тестах — `ragdoll_tests`) и подключать его к приложению; при `OFF` проект собирается как раньше, без Jolt Physics |
 | `SCENE3D_BUILD_ANIMATION` | `ON` | строить подсистему анимации (`animation_core`, `animation_tests`) и вкладку Animation редактора |
 | `SCENE3D_BUILD_CHARACTER` | `ON` | строить плагин персонажа (`character_core`, `character_tests`) и игровое приложение `scene3d_editor`; при `OFF` собирается только `scene3d` — сцена скелета с орбитальной камерой |
+| `SCENE3D_BUILD_WOS` | `ON` | строить ядро World Object System (`wos_core`, `wos_tests`) — объекты мира, режимы сцены, Scene File; пока ни одно приложение его не использует |
 | `SCENE3D_CTEST_LOAD_TESTS` | `OFF` | регистрировать `ragdoll_load_tests` (500 экземпляров, Release) в CTest |
 
 ### Сторонние библиотеки приложения
@@ -518,6 +532,116 @@ const bool ok = RunSceneDemo(
   углы Эйлера с непрерывностью относительно предыдущей позы;
 - `operator<<` — вывод `Vec3d` в поток.
 
+## Система объектов мира (WOS)
+
+Ядро — библиотека `wos_core` (`plugins/wos`), открытые заголовки `wos/`.
+Только osgMath, tinyxml2 (через `scene3d_core`) и стандартная библиотека:
+без SDL3, OpenGL, ImGui и Jolt Physics (Classes § 12.11). Физика подключается
+через интерфейс `wos::IPhysicsStep`, Animation и Ragdoll — через слушатель
+события смерти и компоненты-связи `AnimationBindingComponent` /
+`RagdollBindingComponent`.
+
+| Заголовок | Что там |
+|---|---|
+| `wosTypes.h` | `ObjectID` (устойчивый, не переиспользуется), `SceneMode`, категории, `Error` с контекстом, имена значений для XML и GUI |
+| `Transform.h` | `Transform`: положение (м), поворот (единичный `osg::Quatd`), масштаб (> 0); `matrix()` — S → R → T |
+| `Components.h` | `HealthComponent`, `DurabilityComponent`, `PhysicsComponent`, `CollisionShape`/`CollisionComponent`, `BehaviourComponent`, связи с плагинами |
+| `Controller.h` | `IController` и его реализации: `PlayerController`, `ScriptController`, `HybridController`, `AIController` (обёртка над «мозгом»), `IdleController` |
+| `WorldObject.h` | `WorldObject` → `Character`, `PhysicalAsset`, `StaticAsset`, `StructuralAsset` |
+| `SceneState.h` | `ObjectState` / `SceneState` — описание объекта и снимок сцены (конфигурация + динамика) |
+| `ObjectRegistry.h`, `ObjectFactory.h`, `ObjectLifecycle.h`, `DamageSystem.h` | реестр, фабрика с проверкой, очереди жизненного цикла, урон и событие смерти |
+| `SceneFile.h` | XML Scene File: `loadSceneFile`, `saveSceneFile` (атомарно), `serializeSceneState` / `parseSceneState` |
+| `World.h` | `wos::World` — фасад: режимы, кадр, объекты, снимки, Save/Load; `IPhysicsStep` |
+
+### World
+
+```cpp
+#include "wos/World.h"
+
+wos::World world;
+world.setFloorHeight(0.0);                       // м; хранится в Scene File
+
+// Редактор (Edit/Pause): описание объекта — его начальное состояние.
+wos::ObjectState hero = wos::makeObjectState(wos::ObjectCategory::Character, "Hero", "characters/hero");
+hero.character.controllerKind = wos::ControllerKind::Player;
+const wos::ObjectID heroId = *world.create(hero);          // create — std::expected<ObjectID, Error>
+wos::ObjectState crate = wos::makeObjectState(wos::ObjectCategory::PhysicalAsset, "Crate", "assets/crate");
+crate.physical.collision = wos::CollisionShape::box(osg::Vec3d(0.3, 0.3, 0.3));
+const wos::ObjectID crateId = *world.create(crate, 0.3);  // aboveFloor: y = floor_height + 0.3
+
+world.save("scene.xml");                          // baseline = сохранённое состояние
+world.play();                                     // Edit → Simulation
+world.queueDamage(wos::DamageEvent{crateId, 1000.0, wos::ObjectID::invalid(),
+                                   wos::DamageType::Kinetic});
+world.frame(deltaTime);                           // фиксированные подшаги 1/60 с, ≤ 5 за кадр:
+                                                 // контроллеры → физика → урон → очередь
+world.pause();                                    // системы заморожены, редактирование разрешено
+world.destroy(heroId);
+world.stop();                                     // мир возвращается к последнему Save
+```
+
+- **Режимы** (Engine_Logic § 1–§ 2): `play` — из Edit, `pause` — из Simulation,
+  `resume` — из Pause, `stop` — из Simulation/Pause; неверный переход —
+  `ErrorCode::WrongMode`. В Simulation `create`/`destroy`/`rename`/`setTransform`/
+  `setObjectState`/`notifyModified`/`save`/`restore` возвращают `WrongMode`;
+  игровые системы пользуются `queueSpawn`/`queueDestroy`/`queueDamage` — они
+  исполняются на границе подшага, удаление тел — в безопасной фазе.
+- **Baseline**: `play` берёт его из последнего успешного Save/Load (пока сцена не
+  сохранялась — из состояния на момент Play); `stop` приводит мир к нему: созданные
+  после baseline объекты удаляются, удалённые воссоздаются с прежними `ObjectID`,
+  состояния перезаписываются. `isDirty()` — правки после Save или отличие от
+  baseline (результаты моделирования).
+- **Урон** (Classes § 7): `DamageSystem` различает `HealthComponent` персонажа и
+  `DurabilityComponent` Physical Asset; Static/Structural не повреждаются. Смерть
+  формируется однократно (`DeathEvent` через `setDeathHandler`; политика `Ragdoll`/
+  `Animation` выполняет слушатель), прочность на нуле — запрос удаления.
+- **Физика**: `setPhysics(IPhysicsStep*)` — World не владеет шагом и вызывает
+  `objectAdded` / `objectRemoving` / `objectModified` / `step` /
+  `simulationStarted` / `simulationPaused` / `simulationStopped`. Пока реализации
+  нет: `PhysicsComponent` и `CollisionComponent` хранят только описания.
+
+### Scene File
+
+XML (`format="1"`), tinyxml2. Постоянная конфигурация — в элементе категории,
+динамика (скорости, время контроллера и анимации) — в `<motion>` и `<controller>`;
+сохранение в Pause пишет и результаты моделирования (Engine_Logic § 7.2).
+
+```xml
+<?xml version="1.0"?>
+<scene format="1" floor_height="0">
+    <object id="1" name="Hero" type="Character" resource="characters/hero" ...>
+        <transform position="0 0 0" rotation="0 0 0 1" scale="1 1 1"/>
+        <character maxHealth="100" health="70" deathPolicy="Ragdoll" controller="Player">
+            <controller heading="1.25" time="0"/>
+            <animation clip="Walk_F_Loop" time="0.5" playing="true" active="true"/>
+            <ragdoll profile="plugins/ragdoll/profiles/typeV_human.xml" active="false"/>
+        </character>
+    </object>
+    <object id="2" name="Crate" type="PhysicalAsset" resource="assets/crate">
+        <transform position="0 0.3 0" rotation="0 0 0 1" scale="1 1 1"/>
+        <physical mass="20" friction="0.5" restitution="0" linearDamping="0.05" angularDamping="0.05"
+                  maxDurability="50" durability="17.5">
+            <collision shape="Box" halfExtents="0.3 0.3 0.3"/>
+            <motion linear="1.5 -2.25 3.125" angular="0.1 0.2 -0.3"/>
+        </physical>
+    </object>
+    <object id="3" name="Ground" type="StaticAsset" resource="assets/ground">
+        <transform .../>
+        <static collidable="true"><collision shape="Box" halfExtents="50 0.5 50" offset="0 -0.5 0"/></static>
+    </object>
+    <object id="4" name="Hangar" type="StructuralAsset" resource="assets/hangar">
+        <transform .../>
+        <structural><collision shape="Box" .../><collision shape="Sphere" radius="0.5"/></structural>
+    </object>
+</scene>
+```
+
+`<collision>`: `shape="Box" halfExtents="x y z"`, `shape="Sphere" radius="r"`,
+`shape="Capsule" radius="r" halfHeight="h"` (ось — локальная Y); необязательные
+`offset` и `rotation` — положение фигуры в осях объекта. Кватернион — `x y z w`.
+Запись атомарна (Engine_Logic § 7.3): временный файл → проверка повторным чтением
+→ замена; при ошибке прежний файл цел, `baseline` не меняется.
+
 ## Тесты
 
 Google Test v1.18.0 (подключён через `FetchContent`). Запуск:
@@ -553,6 +677,7 @@ build/scene3d_tests.exe --gtest_filter=Loader.*  # один набор
 | `animation_tests` | 48 | `plugins/animation/tests/` — загрузка скелета, транспорт плеера и bind-поза, загрузчик клипов (реальные клипы `animations/` и синтетические assbin-файлы) и сканирование каталога, загрузчик бленд-спейсов (реальный `animations/bs_move_simple.lua` и синтетические Lua-файлы), наличие файлов-аргументов |
 | `character_tests` | 183 | `plugins/character/tests/` — решатель камеры, персонаж, Locomotion, позы модели, оружие, игрок |
 | `gui_tests` | 32 | `tests/gui/` — хост сцены, панели редактора и док приложений (`EditorDock`) с headless ImGui |
+| `wos_tests` | 62 | `plugins/wos/tests/` — ядро WOS: Transform, реестр и фабрика, контроллеры, DamageSystem, режимы сцены и baseline, фиксированный шаг, Scene File |
 
 ## Известные ограничения
 
