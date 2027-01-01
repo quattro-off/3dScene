@@ -8,10 +8,11 @@ option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
 option(SCENE3D_BUILD_RAGDOLL "Build the ragdoll plugin targets (ragdoll_core, ragdoll_plugin, ragdoll_tests)" ON)
 option(SCENE3D_BUILD_ANIMATION "Build the animation subsystem (animation_core) and the Animation editor tab" ON)
 # Плагин персонажа (plugins/character): персонаж с ружьём, решатель камеры и фасад
-# Player; цели character_core и character_tests. Приложение подключает плагин и
-# реализует цикл игрока (source/scene3d.cpp). OFF - пустая сцена (сетка) с
-# орбитальной камерой.
-option(SCENE3D_BUILD_CHARACTER "Add the character plugin (player and camera rig) to the scene" ON)
+# Player; цели character_core и character_tests. С ним собирается второй
+# исполняемый файл scene3d_editor - та же сцена в игровом режиме (цикл игрока,
+# source/scene3d_editor.cpp). OFF - только scene3d: сцена скелета с орбитальной
+# камерой.
+option(SCENE3D_BUILD_CHARACTER "Build the character plugin and the scene3d_editor game-mode app" ON)
 option(SCENE3D_CTEST_LOAD_TESTS "Register ragdoll_load_tests (500 instances, Release only) in CTest; run manually otherwise" OFF)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
@@ -266,61 +267,77 @@ if(SCENE3D_BUILD_CHARACTER)
 endif()
 
 # --- Приложение ----------------------------------------------------------------
-# source/scene/Scene.cpp — хост сцены: скелеты, плагин Ragdoll, стадия update(deltaTime).
-# При SCENE3D_BUILD_CHARACTER — цикл игрока (source/scene3d.cpp): хост сцены,
-# персонаж с ружьём и его камера, панели редактора.
-add_executable(scene3d
-    source/scene3d.cpp
-    source/scene/Scene.cpp
-)
+# Оба исполняемых файла стоят на одной сцене - хост source/scene/Scene.cpp: скелеты,
+# плагин Ragdoll, стадия update(deltaTime) - и собираются одной функцией:
+#   scene3d        - сцена скелета: док-панель редактора (вкладки Animation и
+#                    Ragdoll) и орбитальная камера;
+#   scene3d_editor - та же сцена в игровом режиме: цикл игрока (персонаж плагина
+#                    character и его камера, source/scene3d_editor.cpp). Цель
+#                    добавляется при SCENE3D_BUILD_CHARACTER.
+# Исходник main - source/<target>.cpp.
+function(scene3d_add_app target)
+    add_executable(${target}
+        source/${target}.cpp
+        source/scene/Scene.cpp
+    )
 
-target_link_libraries(scene3d PRIVATE
-    scene3d_core
-    imgui
-    glad
-    SDL3::SDL3
-)
+    target_link_libraries(${target} PRIVATE
+        scene3d_core
+        imgui
+        glad
+        SDL3::SDL3
+    )
 
-target_include_directories(scene3d PRIVATE
+    target_include_directories(${target} PRIVATE
                      "${CMAKE_CURRENT_SOURCE_DIR}"
-)
+    )
 
-if(SCENE3D_BUILD_RAGDOLL OR SCENE3D_BUILD_ANIMATION)
-    # Док-панель редактора (source/editorPanel.cpp): общие окно и вкладки
-    # Animation/Ragdoll; только при собранной хотя бы одной подсистеме.
-    target_sources(scene3d PRIVATE source/editorPanel.cpp)
-endif()
+    if(SCENE3D_BUILD_RAGDOLL OR SCENE3D_BUILD_ANIMATION)
+        # Док-панель редактора (source/editorPanel.cpp, source/editorDock.cpp): общие
+        # окно, вкладки Animation/Ragdoll и отрисовка скелета с отладкой Ragdoll;
+        # только при собранной хотя бы одной подсистеме.
+        target_sources(${target} PRIVATE source/editorPanel.cpp source/editorDock.cpp)
+    endif()
 
-if(SCENE3D_BUILD_RAGDOLL)
-    # Макрос включает в scene/Scene.h реализацию ragdoll::IRagdollScene; без него
-    # хост остаётся только владельцем скелетов.
-    target_link_libraries(scene3d PRIVATE ragdoll_plugin)
-    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_RAGDOLL=1)
-    # Панель вкладки Ragdoll и отладочная отрисовка (source/ragdollPanel.cpp,
-    # source/ragdollDebugDraw.h): только при собранном плагине.
-    target_sources(scene3d PRIVATE source/ragdollPanel.cpp)
-endif()
+    if(SCENE3D_BUILD_RAGDOLL)
+        # Макрос включает в scene/Scene.h реализацию ragdoll::IRagdollScene; без него
+        # хост остаётся только владельцем скелетов.
+        target_link_libraries(${target} PRIVATE ragdoll_plugin)
+        target_compile_definitions(${target} PRIVATE SCENE3D_BUILD_RAGDOLL=1)
+        # Панель вкладки Ragdoll и отладочная отрисовка (source/ragdollPanel.cpp,
+        # source/ragdollDebugDraw.h): только при собранном плагине.
+        target_sources(${target} PRIVATE source/ragdollPanel.cpp)
+    endif()
 
-if(SCENE3D_BUILD_ANIMATION)
-    # Макрос включает в scene/Scene.h владение AnimationSource; вкладка
-    # Animation (source/animationPanel.cpp) — только при собранной подсистеме.
-    target_link_libraries(scene3d PRIVATE animation_core)
-    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_ANIMATION=1)
-    target_sources(scene3d PRIVATE source/animationPanel.cpp)
-endif()
+    if(SCENE3D_BUILD_ANIMATION)
+        # Макрос включает в scene/Scene.h владение AnimationSource; вкладка
+        # Animation (source/animationPanel.cpp) — только при собранной подсистеме.
+        target_link_libraries(${target} PRIVATE animation_core)
+        target_compile_definitions(${target} PRIVATE SCENE3D_BUILD_ANIMATION=1)
+        target_sources(${target} PRIVATE source/animationPanel.cpp)
+    endif()
+
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+    endif()
+endfunction()
+
+scene3d_add_app(scene3d)
 
 if(SCENE3D_BUILD_CHARACTER)
-    # Макрос включает в scene3d.cpp цикл игрока (ввод SDL3 -> PlayerInput, камера игрока ->
-    # матрица вида, отрисовка персонажа); без него в приложении остаётся орбитальная камера.
-    target_link_libraries(scene3d PRIVATE character_core)
-    target_compile_definitions(scene3d PRIVATE SCENE3D_BUILD_CHARACTER=1)
+    scene3d_add_app(scene3d_editor)
+    # Плагин персонажа: цикл игрока (ввод SDL3 -> PlayerInput, камера игрока ->
+    # матрица вида, отрисовка персонажа).
+    target_link_libraries(scene3d_editor PRIVATE character_core)
+
+    # SDL3.dll и шрифт копируются после сборки scene3d; зависимость ставит
+    # scene3d_editor после него - копии идут последовательно (без гонки при
+    # параллельной сборке), а сборка одного scene3d_editor приносит и SDL3.dll.
+    add_dependencies(scene3d_editor scene3d)
 endif()
 
-if(MSVC)
-    target_compile_options(scene3d PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
-endif()
-
-# SDL3.dll и шрифт панели (Roboto Medium, latin + кириллица) нужны рядом с exe.
+# SDL3.dll и шрифт панели (Roboto Medium, latin + кириллица) нужны рядом с exe;
+# оба исполняемых файла лежат в одном каталоге build/.
 add_custom_command(TARGET scene3d POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/SDL3/lib/x64/SDL3.dll"
@@ -512,11 +529,13 @@ if(SCENE3D_BUILD_TESTS)
     if(SCENE3D_BUILD_RAGDOLL AND SCENE3D_BUILD_ANIMATION)
         # Тесты GUI: хост сцены и панели редактора с headless ImGui (без окна
         # и OpenGL — виджеты рисуются в draw data). Исходники приложения
-        # (Scene и панели) компилируются в цель, как и в scene3d; нужны обе
-        # подсистемы, потому что панели связаны через хост.
+        # (Scene и панели) компилируются в цель, как и в исполняемые файлы
+        # (scene3d_add_app); нужны обе подсистемы, потому что панели связаны
+        # через хост.
         add_executable(gui_tests
             source/scene/Scene.cpp
             source/editorPanel.cpp
+            source/editorDock.cpp
             source/animationPanel.cpp
             source/ragdollPanel.cpp
             tests/gui/testMain.cpp

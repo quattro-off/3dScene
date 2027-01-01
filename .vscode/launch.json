@@ -12,6 +12,18 @@
             "environment": [],
             "console": "integratedTerminal",
             "preLaunchTask": "CMake: build (Debug)"
+        },
+        {
+            "name": "MSVC: Debug scene3d_editor",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}\\build\\scene3d_editor.exe",
+            "args": [],
+            "stopAtEntry": false,
+            "cwd": "${workspaceFolder}\\build",
+            "environment": [],
+            "console": "integratedTerminal",
+            "preLaunchTask": "CMake: build (Debug)"
         }
     ]
 }

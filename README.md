@@ -4,6 +4,11 @@
 с орбитальной камерой, собственной отрисовкой на OpenGL 3.3 Core и
 интерфейсом на [Dear ImGui](https://github.com/ocornut/imgui).
 
+Два исполняемых файла стоят на одной сцене (`scene::Scene`): **`scene3d`** —
+сцена скелета с плагинами Animation и Ragdoll (редактор: док-панель с вкладками
+плагинов, орбитальная камера); **`scene3d_editor`** — та же сцена в игровом
+режиме (пока только персонаж плагина character и его камера).
+
 Скелет загружается из XML (подмножество COLLADA, `skeleton.xml`; парсер —
 tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg::Matrixd`).
 
@@ -26,17 +31,29 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
   `update(deltaTime)` в цикле приложения; интерфейсы плагина и физический движок
   Jolt Physics подключены через CMake. Физика в каркасе ещё не реализована:
   менеджер пуст, поведение приложения прежнее.
+- **Игровой режим (`scene3d_editor.exe`).** Та же сцена и та же док-панель, но
+  вид даёт камера игрока плагина character: персонаж с ружьём, ходьба, первый,
+  третий и орбитальный виды, свободная камера; статус камеры и отладка
+  Locomotion — в оверлее окна.
 
 ## Структура проекта
 
 ```
 3dScene/
 ├── source/
-│   ├── scene3d.cpp         — main(): хост сцены и цикл сцены; с плагином персонажа —
-│   │                         цикл игрока (персонаж и его камера)
+│   ├── scene3d.cpp         — main(): сцена скелета — хост сцены, док-панель
+│   │                         редактора, орбитальная камера
+│   ├── scene3d_editor.cpp  — main(): та же сцена в игровом режиме — цикл
+│   │                         игрока (персонаж и его камера)
 │   ├── scene/
 │   │   ├── Scene.h/.cpp     — scene::Scene: хост сцены — скелеты, плагин
 │   │   │                       Ragdoll, стадия update(deltaTime)
+│   ├── editorDock.h/.cpp   — app::EditorDock: док-панель редактора, общая для
+│   │                         обоих приложений — панели Animation и Ragdoll,
+│   │                         общее окно, отрисовка скелета с отладкой Ragdoll
+│   ├── editorPanel.h/.cpp  — app::EditorPanel: общее окно дока и вкладки
+│   ├── animationPanel.h/.cpp — вкладка Animation (загрузка скелета, клипы)
+│   ├── ragdollPanel.h/.cpp — вкладка Ragdoll (профиль, экземпляры, отладка)
 │   ├── glScene.h           — glscene::Renderer: примитивы OpenGL 3.3 Core —
 │   │                         сетка, линии, сферы, цилиндры, подписи,
 │   │                         проход от первого лица
@@ -48,6 +65,8 @@ tinyxml2). Математика — `osgMath` (`osg::Vec3d`, `osg::Quatd`, `osg:
 │   ├── playerCamera.h      — препятствия для камеры игрока (пол) и поза камеры →
 │   │                         матрица вида
 │   ├── cameraStatus.h      — строки статуса камеры и отладки Locomotion
+│   ├── dataDirectories.h   — каталоги данных приложения (animations/,
+│   │                         plugins/ragdoll/profiles/)
 │   ├── sceneRender.h       — окно SDL3, контекст OpenGL, Dear ImGui,
 │   │                         орбитальная камера, главный цикл со стадией
 │   │                         update(deltaTime)
@@ -99,8 +118,19 @@ TODO (спецификация — `docs/Animation_Plugin_v1.0.md`).
 статическая библиотека `character_core` (математика позы, скалярный решатель,
 риг камеры, проверка препятствий, фасад Player, модель как данные; не зависит
 от SDL3, OpenGL и ImGui). Ранее — сабмодуль github.com/quattro-off/character,
-вендорен в репозиторий. Приложение подключает плагин и реализует цикл игрока
-(`source/scene3d.cpp`).
+вендорен в репозиторий. Плагин подключает игровое приложение `scene3d_editor`,
+оно же реализует цикл игрока (`source/scene3d_editor.cpp`).
+
+Система объектов мира (World Object System, WOS) — проект ТЗ, пока не
+реализовано: объекты мира (Character, Physical/Static/Structural Asset,
+ObjectID, DamageSystem), режимы сцены Edit / Simulation / Pause, загрузка и
+сохранение Scene File, вкладка `World` в общей док-колонке редактора.
+Документы — в `docs/Character/`: `World_Object_System_Classes_v0.1.md`
+(структура классов), `World_Object_System_Engine_Logic_v0.1.md` (загрузка,
+режимы, сохранение), `World_Object_System_GUI_v0.1.md` (GUI редактора).
+Игровое приложение `scene3d_editor` — вход в состояние `Simulation` этого ТЗ:
+сейчас оно запускает цикл персонажа; объекты мира, Scene File, baseline, Pause
+и Stop ещё не реализованы.
 
 ## Требования
 
@@ -125,22 +155,24 @@ ctest --preset debug              # тесты (release — для релизн�
 
 В VSCode: открыть папку проекта, сборка — **F7**, отладка — **F5**.
 
-Результат: `build/scene3d.exe` (приложение) и исполняемые файлы тестов:
+Результат: два исполняемых файла — `build/scene3d.exe` (сцена скелета) и
+`build/scene3d_editor.exe` (та же сцена в игровом режиме; не собирается при
+`SCENE3D_BUILD_CHARACTER=OFF`) — и исполняемые файлы тестов:
 `scene3d_tests.exe`, `ragdoll_tests.exe`, `animation_tests.exe`,
 `character_tests.exe`, `gui_tests.exe`. Первая сборка с плагином дольше
 остальных: Jolt Physics компилируется отдельной целью `Jolt`, Assimp —
 целью `assimp` (только импортёр assbin, остальное отключено).
-Рядом с приложением лежат `SDL3.dll` и шрифт интерфейса `Roboto-Medium.ttf` —
-оба копируются туда после сборки. Исполняемые файлы кладутся прямо в
-`build/`, поэтому относительный путь `../animations/skeleton.xml` работает
-при запуске из `build/`.
+Рядом с исполняемыми файлами лежат `SDL3.dll` и шрифт интерфейса
+`Roboto-Medium.ttf` — оба копируются туда после сборки. Исполняемые файлы
+кладутся прямо в `build/`, поэтому относительный путь
+`../animations/skeleton.xml` работает при запуске из `build/`.
 
 | Опция | По умолчанию | Описание |
 |---|---|---|
 | `SCENE3D_BUILD_TESTS` | `ON` | строить цели тестов и регистрировать их в CTest |
 | `SCENE3D_BUILD_RAGDOLL` | `ON` | строить плагин Ragdoll (`ragdoll_core`, `ragdoll_plugin`, а при включённых тестах — `ragdoll_tests`) и подключать его к приложению; при `OFF` проект собирается как раньше, без Jolt Physics |
 | `SCENE3D_BUILD_ANIMATION` | `ON` | строить подсистему анимации (`animation_core`, `animation_tests`) и вкладку Animation редактора |
-| `SCENE3D_BUILD_CHARACTER` | `ON` | строить плагин персонажа (`character_core`, `character_tests`) и цикл игрока в приложении; при `OFF` сцена без персонажа, с орбитальной камерой |
+| `SCENE3D_BUILD_CHARACTER` | `ON` | строить плагин персонажа (`character_core`, `character_tests`) и игровое приложение `scene3d_editor`; при `OFF` собирается только `scene3d` — сцена скелета с орбитальной камерой |
 | `SCENE3D_CTEST_LOAD_TESTS` | `OFF` | регистрировать `ragdoll_load_tests` (500 экземпляров, Release) в CTest |
 
 ### Сторонние библиотеки приложения
@@ -182,7 +214,8 @@ python -m glad --api gl:core=3.3 --extensions GL_ARB_texture_non_power_of_two --
 
 ```bash
 cd build
-scene3d.exe
+scene3d.exe            # сцена скелета: орбитальная камера и док-панель
+scene3d_editor.exe     # та же сцена в игровом режиме: персонаж и его камера
 ```
 
 Скелет на старте не загружается: вкладка Animation берёт список файлов
@@ -190,6 +223,13 @@ scene3d.exe
 бленд-спейсы), профиль Ragdoll — из `plugins/ragdoll/profiles/`. Шрифт
 интерфейса ищется рядом с exe; если его нет, берётся встроенный шрифт ImGui
 (без кириллицы) и в консоль выводится сообщение.
+
+`scene3d_editor.exe` запускает ту же сцену в игровом режиме: хост, скелет,
+плагины и док-панель те же, но вид даёт камера игрока — персонаж плагина
+character с ружьём стоит в начале координат лицом вдоль +X, камера в третьем
+виде за спиной. Управление — в подсказке окна (WASD — ходьба, зажатая ПКМ —
+поворот головы, 1/2/3 — вид, 4 — свободная камера); статус камеры и отладка
+Locomotion — в оверлее.
 
 Окно создаётся размером 1280×800 в единицах экрана и умножается на масштаб
 DPI системы (при 125% это 1600×1000 пикселей); на тот же масштаб
@@ -204,6 +244,8 @@ DPI системы (при 125% это 1600×1000 пикселей); на тот
   центр темнее;
 - **скелет**: кости — синие цилиндры, суставы — красные сферы, у каждого
   сустава — локальные оси кости (X — красная, Y — зелёная, Z — синяя);
+- в `scene3d_editor` — ещё **персонаж** с ружьём (параллелепипеды по пикселям
+  скина); в первом виде тело скрыто и рисуется оружие от первого лица;
 - в левом верхнем углу — **FPS** (зелёный от 30, оранжевый от 15, красный
   ниже) и подсказка управления.
 
@@ -254,6 +296,16 @@ bool RunSceneDemo(DrawCallback&& drawCallback, GuiCallback&& guiCallback,
   `RenderScene(camera, drawCallback)`, `Present()`, `Shutdown()`.
   `Config` задаёт заголовок, размер окна при масштабе 1 и флаг `hidden`
   (окно не показывается, кадры собираются как обычно).
+- `app::EditorDock` (`editorDock.h`) — док-панель редактора, общая для обоих
+  приложений: `EditorDock(host, dataDirectory)` создаёт и связывает панели
+  Ragdoll и Animation с общим окном; `draw()` — фаза виджетов (подготовка
+  панелей и сам док), `drawScene(renderer)` — скелет хоста и отладка Ragdoll по
+  настройкам панели; `ragdoll()` — панель Ragdoll (снимок и настройки отладки).
+
+Игровое приложение `scene3d_editor` собирает кадр из тех же частей `SceneApp`
+без `RunSceneDemo`: док → ввод игрока (`PlayerInputReader`) → `Player::update`
+(персонаж и камера) → `host.update(deltaTime)` → отрисовка с видом камеры
+игрока (`app::view_from_pose`) → `Present()`.
 
 ### Рендерер (`glScene.h`)
 
@@ -315,8 +367,9 @@ void DrawBoneNames(glscene::Renderer& renderer, const skel::Skeleton& sk,
 родителя, мировая ориентация кости — её локальная ориентация, умноженная на
 мировую ориентацию родителя.
 
-`scene3d.cpp` вызывает только `DrawSkeleton`; подписи и отдельные оси можно
-добавить в свой `drawCallback`.
+`app::EditorDock::drawScene` (его вызывают оба приложения) рисует только
+`DrawSkeleton` и отладку Ragdoll; подписи и отдельные оси можно добавить в
+свой `drawCallback`.
 
 ## Скелет и прямая кинематика
 
@@ -499,7 +552,7 @@ build/scene3d_tests.exe --gtest_filter=Loader.*  # один набор
 | `ragdoll_tests` | 112 | `plugins/ragdoll/tests/` — плагин, менеджер, профили, адаптер скелета, преобразование поз, физическое ядро |
 | `animation_tests` | 48 | `plugins/animation/tests/` — загрузка скелета, транспорт плеера и bind-поза, загрузчик клипов (реальные клипы `animations/` и синтетические assbin-файлы) и сканирование каталога, загрузчик бленд-спейсов (реальный `animations/bs_move_simple.lua` и синтетические Lua-файлы), наличие файлов-аргументов |
 | `character_tests` | 183 | `plugins/character/tests/` — решатель камеры, персонаж, Locomotion, позы модели, оружие, игрок |
-| `gui_tests` | 30 | `tests/gui/` — хост сцены и панели редактора с headless ImGui |
+| `gui_tests` | 32 | `tests/gui/` — хост сцены, панели редактора и док приложений (`EditorDock`) с headless ImGui |
 
 ## Известные ограничения
 

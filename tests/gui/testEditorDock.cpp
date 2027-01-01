@@ -7,12 +7,14 @@
 #include <filesystem>
 #include <string>
 
+#include "editorDock.h"
 #include "imgui.h"
 
 // Док-панель редактора (спецификация GUI v1.0 § 3): общее окно, вкладки
 // Animation/Ragdoll, кнопка настроек. Панель Ragdoll (§ 5–§ 7, § 13): снимок
 // состояния, список экземпляров из менеджера, профиль при замене скелета,
-// переход в анимацию.
+// переход в анимацию. app::EditorDock — док в той сборке, в какой его собирают
+// приложения scene3d и scene3d_editor.
 //
 // Примечание: порядок вкладок (Animation — первая, GUI § 11.8.7) фиксирован
 // порядком BeginTabItem в EditorPanel::draw; публичного запроса активной
@@ -36,6 +38,42 @@ namespace
 
         scene::Scene host;              // объявлен первым — уничтожается последним
         app::EditorPanel editor{host};
+    };
+
+    // Хост сцены с доком приложений (app::EditorDock): те же панели в той же
+    // сборке, что у scene3d и scene3d_editor. Скелет не загружен — как у
+    // приложения на старте.
+    class DockFixture : public test::ImGuiHeadless
+    {
+    protected:
+        void SetUp() override
+        {
+            ImGuiHeadless::SetUp();
+            ASSERT_TRUE(host.initialize());
+            dock = std::make_unique<app::EditorDock>(host, test::dataDirectory());
+        }
+
+        void TearDown() override
+        {
+            // Док ссылается на хост — уничтожается раньше него.
+            dock.reset();
+            ImGuiHeadless::TearDown();
+        }
+
+        // Кадр приложения без отрисовки: ImGui::NewFrame → EditorDock::draw →
+        // Render.
+        void runFrames(int count)
+        {
+            for (int index = 0; index < count; ++index)
+            {
+                ImGui::NewFrame();
+                dock->draw();
+                ImGui::Render();
+            }
+        }
+
+        scene::Scene host;                    // объявлен первым — уничтожается последним
+        std::unique_ptr<app::EditorDock> dock;
     };
 
     // Временный COLLADA-файл скелета; удаляется в деструкторе.
@@ -127,6 +165,43 @@ TEST_F(BareSceneFixture, AnimationPanelDrawsWithoutSkeleton)
     EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
     EXPECT_EQ(host.skeletonCount(), 0u);
     EXPECT_EQ(host.animationSource(), nullptr);
+}
+
+TEST_F(DockFixture, DockDrawsEmptySceneLikeApps)
+{
+    // Док в сборке приложений: на старте скелета нет, рисуются вкладки с
+    // подсказками (§ 3, § 1.2) — то же, что и у панелей, собранных вручную.
+    runFrames(5);
+
+    EXPECT_GT(ImGui::GetDrawData()->CmdListsCount, 0);
+    EXPECT_EQ(host.skeletonCount(), 0u);
+    EXPECT_NE(host.plugin(), nullptr);
+}
+
+TEST_F(DockFixture, DockPreparesPanelsEachFrame)
+{
+    // draw() дока — prepare обеих панелей (GUI § 12): экземпляр, созданный вне
+    // панели, попадает в снимок Ragdoll, по которому приложения рисуют отладку.
+    std::string loadError;
+    ASSERT_TRUE(host.loadSkeleton(test::skeletonPathText(), &loadError)) << loadError;
+
+    ragdoll::RagdollProfile profile;
+    std::string profileError;
+    std::string report;
+    ASSERT_TRUE(ragdoll::loadRagdollProfile(test::profilePathText(), *host.skeletonAdapter(0),
+                                            profile, profileError, &report)) << profileError;
+    ASSERT_TRUE(host.skeletonAdapter(0)->setProfile(profile, profileError)) << profileError;
+
+    ragdoll::RagdollManager& manager = host.plugin()->manager();
+    const ragdoll::RagdollHandle handle = manager.create(profile, *host.skeletonAdapter(0));
+    ASSERT_TRUE(handle.isValid()) << manager.lastError();
+    ASSERT_TRUE(manager.activate(handle, nullptr)) << manager.lastError();
+
+    // До первого кадра снимка нет; кадр дока его собирает.
+    EXPECT_TRUE(dock->ragdoll().debugData().bodies.empty());
+    runFrames(1);
+    EXPECT_EQ(dock->ragdoll().debugData().bodies.size(), profile.bodies.size());
+    EXPECT_EQ(dock->ragdoll().bodyGeometry().size(), profile.bodies.size());
 }
 
 TEST_F(EditorFixture, RagdollPanelCollectsDebugDataForInstances)
