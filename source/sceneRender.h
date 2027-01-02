@@ -314,6 +314,14 @@ namespace scene
         template <typename DrawCallback>
         void RenderScene(const glscene::Mat4& _view, float _fovy, DrawCallback&& drawCallback)
         {
+            RenderScene(_view, _fovy, 0.0f, std::forward<DrawCallback>(drawCallback));
+        }
+
+        // То же с высотой сетки: пол сцены на y = _gridHeight (floor_height WOS,
+        // редактор scene3d_editor), а не на y = 0.
+        template <typename DrawCallback>
+        void RenderScene(const glscene::Mat4& _view, float _fovy, float _gridHeight, DrawCallback&& drawCallback)
+        {
             int width = 0;
             int height = 0;
             SDL_GetWindowSizeInPixels(window_, &width, &height);
@@ -325,7 +333,7 @@ namespace scene
                 kNearPlane, kFarPlane);
 
             renderer_.Begin(_view, projection, width, height);
-            renderer_.DrawGrid(kGridSlices, kGridSpacing);
+            renderer_.DrawGrid(kGridSlices, kGridSpacing, _gridHeight);
             drawCallback(renderer_);
             renderer_.End();
         }

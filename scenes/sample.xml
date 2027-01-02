@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Образец сцены WOS (Scene File, формат 1; plugins/wos/src/SceneFile.cpp):
+     персонаж игрока в начале координат, пол, ящик и ангар. Открывается в
+     scene3d_editor: File > Загрузить сцену… > sample.xml. -->
+<scene format="1" floor_height="0">
+  <object id="1" name="Player" type="Character" resource="characters/player">
+    <transform position="0 0 0" rotation="0 0 0 1" scale="1 1 1"/>
+    <character maxHealth="100" health="100" deathPolicy="Remain" controller="Player" model="characters/player" skeleton="animations/skeleton.xml">
+      <controller heading="0" time="0"/>
+      <animation skeleton="animations/skeleton.xml" time="0" playing="false" active="false"/>
+      <ragdoll profile="typeV_human" active="false"/>
+    </character>
+  </object>
+  <object id="2" name="Ground" type="StaticAsset" resource="assets/ground">
+    <transform position="0 -0.5 0" rotation="0 0 0 1" scale="1 1 1"/>
+    <static collidable="true">
+      <collision shape="Box" halfExtents="20 0.5 20"/>
+    </static>
+  </object>
+  <object id="3" name="Crate" type="PhysicalAsset" resource="assets/crate">
+    <transform position="-2 0.3 0" rotation="0 0 0 1" scale="1 1 1"/>
+    <physical mass="20" friction="0.6" restitution="0.1" linearDamping="0.05" angularDamping="0.1" maxDurability="50" durability="50">
+      <collision shape="Box" halfExtents="0.3 0.3 0.3"/>
+      <motion linear="0 0 0" angular="0 0 0"/>
+    </physical>
+  </object>
+  <object id="4" name="Barrel" type="PhysicalAsset" resource="assets/barrel">
+    <transform position="-2 0.45 1.2" rotation="0 0 0 1" scale="1 1 1"/>
+    <physical mass="60" friction="0.5" restitution="0.2" linearDamping="0.05" angularDamping="0.1" maxDurability="80" durability="80">
+      <collision shape="Capsule" radius="0.3" halfHeight="0.15"/>
+      <motion linear="0 0 0" angular="0 0 0"/>
+    </physical>
+  </object>
+  <object id="5" name="Hangar" type="StructuralAsset" resource="assets/hangar">
+    <transform position="6 0 0" rotation="0 0 0 1" scale="1 1 1"/>
+    <structural>
+      <!-- Коллизионная модель строения: стены, ворота и крыша; смещения — от Transform. -->
+      <collision shape="Box" halfExtents="0.2 3 5" offset="-4 3 0"/>
+      <collision shape="Box" halfExtents="4 3 0.2" offset="0 3 -5"/>
+      <collision shape="Box" halfExtents="4 3 0.2" offset="0 3 5"/>
+      <collision shape="Box" halfExtents="4 0.2 5" offset="0 6.2 0"/>
+    </structural>
+  </object>
+</scene>

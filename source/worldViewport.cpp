@@ -492,19 +492,21 @@ namespace app::worlddraw
         return glscene::DarkGray;
     }
 
-    void drawProxy(glscene::Renderer& renderer, const ProxyShape& proxy, const glscene::Color& solid,
+    void drawProxy(glscene::Renderer& renderer, const ProxyShape& proxy, const glscene::Color* solid,
                    const glscene::Color* wire)
     {
         const osg::Vec3d center = proxy.frame.getTrans();
         switch (proxy.kind)
         {
         case ProxyShape::Kind::Box:
-            renderer.DrawBox(proxy.frame, osg::Vec3d(0.0, 0.0, 0.0), proxy.halfExtents, solid);
+            if (solid != nullptr)
+                renderer.DrawBox(proxy.frame, osg::Vec3d(0.0, 0.0, 0.0), proxy.halfExtents, *solid);
             if (wire != nullptr)
                 drawBoxWire(renderer, proxy.frame, proxy.halfExtents, *wire);
             break;
         case ProxyShape::Kind::Sphere:
-            renderer.DrawSphere(center, proxy.radius, solid);
+            if (solid != nullptr)
+                renderer.DrawSphere(center, proxy.radius, *solid);
             if (wire != nullptr)
                 renderer.DrawSphereWires(center, proxy.radius, 12, 8, *wire);
             break;
@@ -514,9 +516,12 @@ namespace app::worlddraw
             const osg::Vec3d half = axis * proxy.halfHeight;
             const osg::Vec3d from = center - half;
             const osg::Vec3d to = center + half;
-            renderer.DrawCylinder(from, to, proxy.radius, solid);
-            renderer.DrawSphere(from, proxy.radius, solid);
-            renderer.DrawSphere(to, proxy.radius, solid);
+            if (solid != nullptr)
+            {
+                renderer.DrawCylinder(from, to, proxy.radius, *solid);
+                renderer.DrawSphere(from, proxy.radius, *solid);
+                renderer.DrawSphere(to, proxy.radius, *solid);
+            }
             if (wire != nullptr)
             {
                 renderer.DrawSphereWires(from, proxy.radius, 12, 8, *wire);
@@ -535,7 +540,13 @@ namespace app::worlddraw
         const glscene::Color color = proxyColor(object);
         const glscene::Color* wire = selected ? &glscene::Orange : nullptr;
         for (const ProxyShape& proxy : objectProxies(object))
-            drawProxy(renderer, proxy, color, wire);
+            drawProxy(renderer, proxy, &color, wire);
+    }
+
+    void drawSelectionWire(glscene::Renderer& renderer, const wos::WorldObject& object)
+    {
+        for (const ProxyShape& proxy : objectProxies(object))
+            drawProxy(renderer, proxy, nullptr, &glscene::Orange);
     }
 
     osg::Vec3d objectTop(const wos::WorldObject& object)

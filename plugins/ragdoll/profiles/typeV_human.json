@@ -1,0 +1,491 @@
+{
+  "ragdollProfile": {
+    "version": 2,
+    "status": "provisional",
+    "totalMass": 80.0,
+    "skeleton": {
+      "source": "skeleton.xml",
+      "forward": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "world": {
+      "gravity": [
+        0.0,
+        -9.81,
+        0.0
+      ],
+      "fixedTimestep": 0.0166667,
+      "substeps": 8,
+      "maxStepsPerFrame": 5,
+      "stabilization": {
+        "linearSpeedThreshold": 0.05,
+        "angularSpeedThreshold": 0.15,
+        "positionDeltaThreshold": 0.005,
+        "rotationDeltaThreshold": 0.0087,
+        "confirmationTime": 0.5,
+        "maxActiveTime": 30.0,
+        "killHeight": -100.0
+      },
+      "massStabilization": {
+        "maxRatio": 10.0,
+        "enabled": true
+      }
+    },
+    "bodies": [
+      {
+        "id": "Pelvis",
+        "driver": "typeV_Pelvis",
+        "tip": "typeV_Spine",
+        "frame": "bindWorld",
+        "mass": 9.01,
+        "collider": {
+          "type": "box",
+          "halfExtents": [
+            0.11,
+            0.08,
+            0.16
+          ],
+          "position": [
+            0.0,
+            0.03,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "LowerSpine",
+        "driver": "typeV_Spine",
+        "tip": "typeV_Spine1",
+        "frame": "bindWorld",
+        "mass": 8.8,
+        "collider": {
+          "type": "box",
+          "halfExtents": [
+            0.1,
+            0.08,
+            0.15
+          ],
+          "position": [
+            0.0,
+            0.073,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Chest",
+        "driver": "typeV_Spine1",
+        "tip": "typeV_Neck",
+        "frame": "bindWorld",
+        "mass": 21.95,
+        "collider": {
+          "type": "box",
+          "halfExtents": [
+            0.11,
+            0.21,
+            0.17
+          ],
+          "position": [
+            0.0,
+            0.18,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Head",
+        "driver": "typeV_Head",
+        "tip": "typeV_HeadNub",
+        "mass": 6.48,
+        "collider": {
+          "type": "sphere",
+          "radius": 0.1,
+          "position": [
+            0.0,
+            0.1,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "UpperArm_L",
+        "driver": "typeV_L_UpperArm",
+        "tip": "typeV_L_Forearm",
+        "mass": 2.24,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.045
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Forearm_L",
+        "driver": "typeV_L_Forearm",
+        "tip": "typeV_L_Hand",
+        "mass": 1.28,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.035
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Hand_L",
+        "driver": "typeV_L_Hand",
+        "tip": "typeV_L_Finger2Nub",
+        "mass": 0.48,
+        "collider": {
+          "type": "sphere",
+          "radius": 0.04,
+          "position": [
+            0.0,
+            0.07,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "UpperArm_R",
+        "driver": "typeV_R_UpperArm",
+        "tip": "typeV_R_Forearm",
+        "mass": 2.24,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.045
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Forearm_R",
+        "driver": "typeV_R_Forearm",
+        "tip": "typeV_R_Hand",
+        "mass": 1.28,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.035
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Hand_R",
+        "driver": "typeV_R_Hand",
+        "tip": "typeV_R_Finger2Nub",
+        "mass": 0.48,
+        "collider": {
+          "type": "sphere",
+          "radius": 0.04,
+          "position": [
+            0.0,
+            0.07,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Thigh_L",
+        "driver": "typeV_L_Thigh",
+        "tip": "typeV_L_Calf",
+        "mass": 8.0,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.075
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Calf_L",
+        "driver": "typeV_L_Calf",
+        "tip": "typeV_L_Foot",
+        "mass": 3.72,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.055
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Foot_L",
+        "driver": "typeV_L_Foot",
+        "tip": "typeV_L_Toe0",
+        "frame": "bindWorld",
+        "mass": 1.16,
+        "collider": {
+          "type": "box",
+          "halfExtents": [
+            0.12,
+            0.03,
+            0.05
+          ],
+          "position": [
+            0.07,
+            -0.062,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Thigh_R",
+        "driver": "typeV_R_Thigh",
+        "tip": "typeV_R_Calf",
+        "mass": 8.0,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.075
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Calf_R",
+        "driver": "typeV_R_Calf",
+        "tip": "typeV_R_Foot",
+        "mass": 3.72,
+        "collider": {
+          "type": "capsule",
+          "radius": 0.055
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      },
+      {
+        "id": "Foot_R",
+        "driver": "typeV_R_Foot",
+        "tip": "typeV_R_Toe0",
+        "frame": "bindWorld",
+        "mass": 1.16,
+        "collider": {
+          "type": "box",
+          "halfExtents": [
+            0.12,
+            0.03,
+            0.05
+          ],
+          "position": [
+            0.07,
+            -0.062,
+            0.0
+          ]
+        },
+        "friction": 0.5,
+        "restitution": 0.0
+      }
+    ],
+    "constraints": [
+      {
+        "parent": "Pelvis",
+        "child": "LowerSpine",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -15.0,
+          "flexionMax": 30.0,
+          "lateralMin": -15.0,
+          "lateralMax": 15.0,
+          "twistMin": -15.0,
+          "twistMax": 15.0
+        }
+      },
+      {
+        "parent": "LowerSpine",
+        "child": "Chest",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -15.0,
+          "flexionMax": 30.0,
+          "lateralMin": -15.0,
+          "lateralMax": 15.0,
+          "twistMin": -15.0,
+          "twistMax": 15.0
+        }
+      },
+      {
+        "parent": "Chest",
+        "child": "Head",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -45.0,
+          "flexionMax": 45.0,
+          "lateralMin": -40.0,
+          "lateralMax": 40.0,
+          "twistMin": -60.0,
+          "twistMax": 60.0
+        }
+      },
+      {
+        "parent": "Chest",
+        "child": "UpperArm_L",
+        "type": "swingTwist",
+        "limits": {
+          "swingHalfAngle": 130.0,
+          "twistMin": -90.0,
+          "twistMax": 90.0
+        }
+      },
+      {
+        "parent": "UpperArm_L",
+        "child": "Forearm_L",
+        "type": "hinge",
+        "bend": "forward",
+        "limits": {
+          "min": -40.0,
+          "max": 110.0
+        }
+      },
+      {
+        "parent": "Forearm_L",
+        "child": "Hand_L",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -70.0,
+          "flexionMax": 70.0,
+          "lateralMin": -20.0,
+          "lateralMax": 20.0,
+          "twistMin": -20.0,
+          "twistMax": 20.0
+        }
+      },
+      {
+        "parent": "Chest",
+        "child": "UpperArm_R",
+        "type": "swingTwist",
+        "limits": {
+          "swingHalfAngle": 130.0,
+          "twistMin": -90.0,
+          "twistMax": 90.0
+        }
+      },
+      {
+        "parent": "UpperArm_R",
+        "child": "Forearm_R",
+        "type": "hinge",
+        "bend": "forward",
+        "limits": {
+          "min": -40.0,
+          "max": 110.0
+        }
+      },
+      {
+        "parent": "Forearm_R",
+        "child": "Hand_R",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -70.0,
+          "flexionMax": 70.0,
+          "lateralMin": -20.0,
+          "lateralMax": 20.0,
+          "twistMin": -20.0,
+          "twistMax": 20.0
+        }
+      },
+      {
+        "parent": "Pelvis",
+        "child": "Thigh_L",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -15.0,
+          "flexionMax": 110.0,
+          "lateralMin": -20.0,
+          "lateralMax": 40.0,
+          "twistMin": -30.0,
+          "twistMax": 30.0
+        }
+      },
+      {
+        "parent": "Thigh_L",
+        "child": "Calf_L",
+        "type": "hinge",
+        "bend": "backward",
+        "limits": {
+          "min": -15.0,
+          "max": 140.0
+        }
+      },
+      {
+        "parent": "Calf_L",
+        "child": "Foot_L",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -50.0,
+          "flexionMax": 20.0,
+          "lateralMin": -20.0,
+          "lateralMax": 20.0,
+          "twistMin": -10.0,
+          "twistMax": 10.0
+        }
+      },
+      {
+        "parent": "Pelvis",
+        "child": "Thigh_R",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -15.0,
+          "flexionMax": 110.0,
+          "lateralMin": -40.0,
+          "lateralMax": 20.0,
+          "twistMin": -30.0,
+          "twistMax": 30.0
+        }
+      },
+      {
+        "parent": "Thigh_R",
+        "child": "Calf_R",
+        "type": "hinge",
+        "bend": "backward",
+        "limits": {
+          "min": -15.0,
+          "max": 140.0
+        }
+      },
+      {
+        "parent": "Calf_R",
+        "child": "Foot_R",
+        "type": "sixDof",
+        "limits": {
+          "flexionMin": -50.0,
+          "flexionMax": 20.0,
+          "lateralMin": -20.0,
+          "lateralMax": 20.0,
+          "twistMin": -10.0,
+          "twistMax": 10.0
+        }
+      }
+    ],
+    "selfCollision": [
+      {
+        "a": "Chest",
+        "b": "UpperArm_L"
+      },
+      {
+        "a": "Chest",
+        "b": "UpperArm_R"
+      }
+    ]
+  }
+}

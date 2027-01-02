@@ -3,7 +3,7 @@
 // Каталоги данных приложения относительно каталога над исполняемым файлом
 // (для build/scene3d.exe и build/scene3d_editor.exe --- корень репозитория).
 // Профили Ragdoll остаются в plugins/ragdoll/profiles/ (source/ragdollPanel.cpp);
-// данные анимации --- в animations/.
+// данные анимации --- в animations/; файлы сцен WOS --- в scenes/.
 //
 // dataDirectory() --- код приложения с SDL3 (исполняемые файлы); панели берут
 // каталог аргументом конструктора и сами SDL не вызывают.
@@ -19,6 +19,9 @@ namespace app
     // (спецификация Animation v1.0 § 2). Отсюда вкладка Animation берёт список
     // файлов скелета до первой загрузки.
     constexpr const char* kAnimationsDirectory = "animations";
+
+    // Каталог файлов сцен WOS (*.xml, формат Scene File) редактора scene3d_editor.
+    constexpr const char* kScenesDirectory = "scenes";
 
     // Каталог данных приложения --- над каталогом исполняемого файла: в нём
     // animations/ и plugins/ragdoll/profiles/. SDL_GetBasePath() возвращает

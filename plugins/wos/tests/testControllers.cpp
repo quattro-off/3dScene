@@ -285,7 +285,6 @@ TEST(Controllers, CharacterReplacesControllerWithoutRecreation)
     auto object = makeCharacter();
     wos::Character& character = static_cast<wos::Character&>(*object);
     ASSERT_EQ(character.controller().kind(), wos::ControllerKind::None);
-    const wos::IController* idle = &character.controller();
 
     character.setController(std::make_unique<wos::PlayerController>());
     EXPECT_EQ(character.controller().kind(), wos::ControllerKind::Player);
@@ -296,7 +295,13 @@ TEST(Controllers, CharacterReplacesControllerWithoutRecreation)
     EXPECT_EQ(character.health.maxHealth, 100.0);
     character.setController(nullptr);
     EXPECT_EQ(character.controller().kind(), wos::ControllerKind::None);
-    EXPECT_NE(&character.controller(), idle) << "новый IdleController, а не прежний указатель";
+
+    // Новый IdleController со свежим состоянием (адрес может совпасть с прежним:
+    // память переиспользуется, поэтому указатели не сравниваются).
+    wos::ControllerState state;
+    character.controller().saveState(state);
+    EXPECT_EQ(state.heading, 0.0);
+    EXPECT_EQ(state.time, 0.0);
 }
 
 TEST(Controllers, IdleAndCreateControllerByKind)

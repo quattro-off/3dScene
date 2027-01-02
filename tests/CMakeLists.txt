@@ -10,6 +10,7 @@ add_executable(scene3d_tests
     testMain.cpp
     testMath.cpp
     testLoader.cpp
+    testLoaderJson.cpp
 )
 
 target_link_libraries(scene3d_tests PRIVATE scene3d_core glad GTest::gtest)
@@ -71,10 +72,27 @@ if(SCENE3D_BUILD_RAGDOLL AND SCENE3D_BUILD_ANIMATION)
     target_link_libraries(gui_tests PRIVATE
         scene3d_core animation_core ragdoll_plugin imgui glad GTest::gtest Jolt)
 
+    if(SCENE3D_BUILD_WOS)
+        # Редактор WOS (source/worldEditor.h, worldPanel.h, worldViewport.h):
+        # логика редактора, вкладка World с headless ImGui и математика viewport
+        # (gui/testWorldPanel.cpp). Тот же белый ящик SCENE3D_GUI_TESTS: строки
+        # иерархии и видимость модальных окон панели. Дополнительных библиотек
+        # кроме wos_core не нужно; символы SCENE3D_BUILD_WOS панель не использует.
+        target_sources(gui_tests PRIVATE
+            ${PROJECT_SOURCE_DIR}/source/worldEditor.cpp
+            ${PROJECT_SOURCE_DIR}/source/worldPanel.cpp
+            ${PROJECT_SOURCE_DIR}/source/worldViewport.cpp
+            gui/testWorldPanel.cpp)
+        target_link_libraries(gui_tests PRIVATE wos_core)
+    endif()
+
     if(MSVC)
         target_compile_options(gui_tests PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
     endif()
 
+    # Аргументы - skeleton.xml и профиль Ragdoll (пути берёт test::main);
+    # сцену для тестов WOS gui/testWorldPanel.cpp находит относительно
+    # skeleton.xml (каталог данных приложения / scenes/sample.xml).
     add_test(NAME gui_tests COMMAND gui_tests
         "${PROJECT_SOURCE_DIR}/animations/skeleton.xml"
         "${PROJECT_SOURCE_DIR}/plugins/ragdoll/profiles/typeV_human.xml"

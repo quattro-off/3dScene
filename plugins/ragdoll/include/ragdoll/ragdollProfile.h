@@ -186,4 +186,11 @@ namespace ragdoll
     bool loadRagdollProfile(const std::string& path, const SkeletonAdapter& skeleton,
                             RagdollProfile& profile, std::string& error,
                             std::string* report = nullptr);
+
+    // Дубль loadRagdollProfile для JSON-файла (typeV_human.json): тот же разбор
+    // полей и те же проверки против bind pose скелета (§ 11.3); данные — JSON
+    // вместо XML. Валидация и вывод величин по bind pose не зависят от формата.
+    bool loadRagdollProfileJson(const std::string& path, const SkeletonAdapter& skeleton,
+                                RagdollProfile& profile, std::string& error,
+                                std::string* report = nullptr);
 } // namespace ragdoll

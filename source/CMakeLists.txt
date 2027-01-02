@@ -1,12 +1,12 @@
 # --- Приложение ----------------------------------------------------------------
-# Оба исполняемых файла стоят на одной сцене - хост scene/Scene.cpp: скелеты,
-# плагин Ragdoll, стадия update(deltaTime) - и собираются одной функцией:
-#   scene3d        - сцена скелета: док-панель редактора (вкладки Animation и
-#                    Ragdoll) и орбитальная камера;
-#   scene3d_editor - та же сцена в игровом режиме: цикл игрока (персонаж плагина
-#                    character и его камера, scene3d_editor.cpp). Цель
-#                    добавляется при SCENE3D_BUILD_CHARACTER.
-# Исходник main - <target>.cpp.
+#   scene3d        - сцена скелета: хост scene/Scene.cpp (скелеты, плагин Ragdoll,
+#                    стадия update(deltaTime)), док-панель редактора (вкладки
+#                    Animation и Ragdoll) и орбитальная камера. Собирается
+#                    функцией scene3d_add_app (исходник main - <target>.cpp);
+#   scene3d_editor - редактор WOS (World Object System): своя цель ниже, без
+#                    хоста сцены и вкладок Animation/Ragdoll (они остаются в
+#                    scene3d). Добавляется при SCENE3D_BUILD_CHARACTER и
+#                    SCENE3D_BUILD_WOS.
 function(scene3d_add_app target)
     add_executable(${target}
         ${target}.cpp
@@ -56,11 +56,36 @@ endfunction()
 
 scene3d_add_app(scene3d)
 
-if(SCENE3D_BUILD_CHARACTER)
-    scene3d_add_app(scene3d_editor)
-    # Плагин персонажа: цикл игрока (ввод SDL3 -> PlayerInput, камера игрока ->
-    # матрица вида, отрисовка персонажа).
-    target_link_libraries(scene3d_editor PRIVATE character_core)
+if(SCENE3D_BUILD_CHARACTER AND SCENE3D_BUILD_WOS)
+    # Редактор WOS (docs/Character/World_Object_System_GUI_v0.1.md): мир объектов
+    # wos::World под app::WorldEditor (worldEditor.cpp), GUI WOS (worldPanel.cpp:
+    # меню, тулбар режимов, вкладка World, модальные окна), viewport (worldViewport.cpp:
+    # выбор мышью, gizmo, прокси объектов) и цикл игрока плагина character —
+    # свободная камера вне Simulation и камера игрока в нём (scene3d_editor.cpp).
+    # Хост scene::Scene, панели Animation/Ragdoll и Jolt сюда не входят.
+    add_executable(scene3d_editor
+        scene3d_editor.cpp
+        worldEditor.cpp
+        worldPanel.cpp
+        worldViewport.cpp
+    )
+
+    target_link_libraries(scene3d_editor PRIVATE
+        scene3d_core
+        imgui
+        glad
+        SDL3::SDL3
+        character_core
+        wos_core
+    )
+
+    target_include_directories(scene3d_editor PRIVATE
+                     "${PROJECT_SOURCE_DIR}"
+    )
+
+    if(MSVC)
+        target_compile_options(scene3d_editor PRIVATE /W4 /permissive- /utf-8 ${OSGMATH_WARNING_FLAGS})
+    endif()
 
     # SDL3.dll и шрифт копируются после сборки scene3d; зависимость ставит
     # scene3d_editor после него - копии идут последовательно (без гонки при

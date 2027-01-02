@@ -1,6 +1,7 @@
 #include "ragdoll/ragdollProfile.h"
 
 #include "tinyxml2.h"
+#include <nlohmann/json.hpp>
 
 #include <osg/mathCompat.h>
 
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -644,6 +646,373 @@ namespace ragdoll
             for (const BodySettings& body : profile.bodies) total += body.mass;
             report += "total mass after correction: " + show(total) + " kg\n";
         }
+
+        // === Загрузка профиля из JSON — дубль XML-разбора выше ==============
+        // Поля и проверки те же; числа и векторы берутся из JSON-значений, а не
+        // из текста атрибутов. Валидация (validateBodies, validateJoints,
+        // deriveFromBindPose, correctMasses) от формата не зависит и
+        // переиспользуется. Схема JSON повторяет XML: ragdollProfile >
+        // skeleton/world/bodies/constraints/selfCollision.
+
+        using Json = nlohmann::json;
+
+        // Объект по ключу; nullptr, если ключа нет или значение не объект.
+        const Json* jsonObject(const Json& parent, const char* key)
+        {
+            if (!parent.is_object()) return nullptr;
+            const auto found = parent.find(key);
+            if (found == parent.end() || !found->is_object()) return nullptr;
+            return &*found;
+        }
+
+        bool jsonHasKey(const Json& object, const char* key)
+        {
+            return object.is_object() && object.find(key) != object.end();
+        }
+
+        // Обязательное число.
+        bool jsonNeedNumber(const Json& object, const char* key, double& value,
+                            std::string& error, const std::string& context)
+        {
+            const auto found = object.find(key);
+            if (found == object.end() || !found->is_number())
+                return fail(error, context + ": '" + key + "' is missing or not a number");
+            value = found->get<double>();
+            return true;
+        }
+
+        // Обязательное целое.
+        bool jsonNeedInt(const Json& object, const char* key, int& value,
+                         std::string& error, const std::string& context)
+        {
+            const auto found = object.find(key);
+            if (found == object.end() || !found->is_number_integer())
+                return fail(error, context + ": '" + key + "' is missing or not an integer");
+            value = found->get<int>();
+            return true;
+        }
+
+        // Обязательная непустая строка.
+        bool jsonNeedString(const Json& object, const char* key, std::string& value,
+                            std::string& error, const std::string& context)
+        {
+            const auto found = object.find(key);
+            if (found == object.end() || !found->is_string() || found->get<std::string>().empty())
+                return fail(error, context + ": '" + key + "' is missing");
+            value = found->get<std::string>();
+            return true;
+        }
+
+        // Вектор из трёх чисел по ключу.
+        bool jsonVector(const Json& object, const char* key, osg::Vec3d& value,
+                        std::string& error, const std::string& context)
+        {
+            const auto found = object.find(key);
+            if (found == object.end() || !found->is_array() || found->size() != 3)
+                return fail(error, context + ": '" + key +
+                               "' is missing or not a vector of three numbers");
+            double c[3]{};
+            for (size_t i = 0; i < 3; ++i)
+                if ((*found)[i].is_number()) c[i] = (*found)[i].get<double>();
+                else return fail(error, context + ": '" + key +
+                                    "' is not a vector of three numbers");
+            value = osg::Vec3d(c[0], c[1], c[2]);
+            return true;
+        }
+
+        bool parseRootJson(const Json& root, RagdollProfile& profile, std::string& error)
+        {
+            int version = 0;
+            if (!jsonNeedInt(root, "version", version, error, "<ragdollProfile>"))
+                return false;
+            profile.version = version;
+            if (version != RagdollProfile::formatVersion)
+                return fail(error, "<ragdollProfile>: version " + std::to_string(version) +
+                                   " is not supported, expected " +
+                                   std::to_string(RagdollProfile::formatVersion));
+
+            const auto status = root.find("status");
+            if (status != root.end() && status->is_string())
+                profile.status = status->get<std::string>();
+            if (!jsonNeedNumber(root, "totalMass", profile.world.totalMass, error, "<ragdollProfile>"))
+                return false;
+
+            if (const Json* skeleton = jsonObject(root, "skeleton"))
+            {
+                const auto source = skeleton->find("source");
+                if (source != skeleton->end() && source->is_string())
+                    profile.source = source->get<std::string>();
+                if (jsonHasKey(*skeleton, "forward") &&
+                    !jsonVector(*skeleton, "forward", profile.forward, error, "<skeleton>"))
+                    return false;
+                if (jsonHasKey(*skeleton, "up") &&
+                    !jsonVector(*skeleton, "up", profile.up, error, "<skeleton>"))
+                    return false;
+            }
+            return true;
+        }
+
+        bool parseWorldJson(const Json& root, WorldSettings& world, std::string& error)
+        {
+            const Json* element = jsonObject(root, "world");
+            if (!element) return fail(error, "<world> is missing");
+            const std::string context = "<world>";
+
+            if (jsonHasKey(*element, "gravity") &&
+                !jsonVector(*element, "gravity", world.gravity, error, context))
+                return false;
+            if (jsonHasKey(*element, "fixedTimestep") &&
+                !jsonNeedNumber(*element, "fixedTimestep", world.fixedTimestep, error, context))
+                return false;
+            if (jsonHasKey(*element, "substeps") &&
+                !jsonNeedInt(*element, "substeps", world.substeps, error, context))
+                return false;
+            if (jsonHasKey(*element, "maxStepsPerFrame") &&
+                !jsonNeedInt(*element, "maxStepsPerFrame", world.maxStepsPerFrame, error, context))
+                return false;
+
+            if (const Json* stabilization = jsonObject(*element, "stabilization"))
+            {
+                StabilizationSettings& settings = world.stabilization;
+                const std::string where = context + "/<stabilization>";
+                if (!jsonNeedNumber(*stabilization, "linearSpeedThreshold", settings.linearSpeedThreshold, error, where)) return false;
+                if (!jsonNeedNumber(*stabilization, "angularSpeedThreshold", settings.angularSpeedThreshold, error, where)) return false;
+                if (!jsonNeedNumber(*stabilization, "positionDeltaThreshold", settings.positionDeltaThreshold, error, where)) return false;
+                if (!jsonNeedNumber(*stabilization, "rotationDeltaThreshold", settings.rotationDeltaThreshold, error, where)) return false;
+                if (!jsonNeedNumber(*stabilization, "confirmationTime", settings.confirmationTime, error, where)) return false;
+                if (!jsonNeedNumber(*stabilization, "maxActiveTime", settings.maxActiveTime, error, where)) return false;
+                if (!jsonNeedNumber(*stabilization, "killHeight", settings.killHeight, error, where)) return false;
+            }
+
+            if (const Json* mass = jsonObject(*element, "massStabilization"))
+            {
+                const std::string where = context + "/<massStabilization>";
+                if (jsonHasKey(*mass, "maxRatio"))
+                {
+                    double value = 0.0;
+                    if (!jsonNeedNumber(*mass, "maxRatio", value, error, where)) return false;
+                    world.maxMassRatio = value;
+                }
+                const auto enabled = mass->find("enabled");
+                if (enabled != mass->end())
+                {
+                    if (!enabled->is_boolean())
+                        return fail(error, where + ": 'enabled' must be true or false");
+                    world.massStabilizationEnabled = enabled->get<bool>();
+                }
+            }
+            return true;
+        }
+
+        bool parseBodyJson(const Json& element, BodySettings& body, std::string& error)
+        {
+            std::string id;
+            if (!jsonNeedString(element, "id", id, error, "<body>"))
+                return false;
+
+            std::string driver;
+            std::string tip;
+            if (!jsonNeedString(element, "driver", driver, error, "body '" + id + "'"))
+                return false;
+            if (!jsonNeedString(element, "tip", tip, error, "body '" + id + "'"))
+                return false;
+
+            body.id = id;
+            body.driver = driver;
+            body.tip = tip;
+            const std::string context = "body '" + body.id + "'";
+
+            const auto frame = element.find("frame");
+            if (frame != element.end())
+            {
+                if (!frame->is_string())
+                    return fail(error, context + ": 'frame' is not a string");
+                const std::string frameValue = frame->get<std::string>();
+                if (frameValue == "segment") body.frame = BodyFrame::Segment;
+                else if (frameValue == "bindWorld") body.frame = BodyFrame::BindWorld;
+                else return fail(error, context + ": unknown frame '" + frameValue + "'");
+            }
+
+            if (!jsonNeedNumber(element, "mass", body.mass, error, context)) return false;
+
+            const Json* collider = jsonObject(element, "collider");
+            if (!collider) return fail(error, context + ": element <collider> is missing");
+            const std::string colliderContext = context + "/<collider>";
+
+            std::string type;
+            if (!jsonNeedString(*collider, "type", type, error, colliderContext)) return false;
+            if (type == "box")
+            {
+                body.collider.type = ColliderType::Box;
+                if (!jsonVector(*collider, "halfExtents", body.collider.halfExtents, error, colliderContext))
+                    return false;
+            }
+            else if (type == "sphere") body.collider.type = ColliderType::Sphere;
+            else if (type == "capsule") body.collider.type = ColliderType::Capsule;
+            else return fail(error, context + ": unknown collider type '" + type + "'");
+
+            if (body.collider.type != ColliderType::Box &&
+                !jsonNeedNumber(*collider, "radius", body.collider.radius, error, colliderContext))
+                return false;
+            if (jsonHasKey(*collider, "position") &&
+                !jsonVector(*collider, "position", body.collider.position, error, colliderContext))
+                return false;
+
+            // Необязательные параметры; отсутствующие остаются по умолчанию.
+            if (jsonHasKey(element, "friction") &&
+                !jsonNeedNumber(element, "friction", body.friction, error, context)) return false;
+            if (jsonHasKey(element, "restitution") &&
+                !jsonNeedNumber(element, "restitution", body.restitution, error, context)) return false;
+            if (jsonHasKey(element, "maxLinearVelocity") &&
+                !jsonNeedNumber(element, "maxLinearVelocity", body.maxLinearVelocity, error, context)) return false;
+            if (jsonHasKey(element, "maxAngularVelocity") &&
+                !jsonNeedNumber(element, "maxAngularVelocity", body.maxAngularVelocity, error, context)) return false;
+
+            if (const Json* damping = jsonObject(element, "damping"))
+            {
+                if (jsonHasKey(*damping, "linear"))
+                {
+                    double value = 0.0;
+                    if (!jsonNeedNumber(*damping, "linear", value, error, context)) return false;
+                    body.linearDamping = value;
+                }
+                if (jsonHasKey(*damping, "angular"))
+                {
+                    double value = 0.0;
+                    if (!jsonNeedNumber(*damping, "angular", value, error, context)) return false;
+                    body.angularDamping = value;
+                }
+            }
+
+            // Явный тензор инерции: переопределение вычисленного движком.
+            if (const Json* inertia = jsonObject(element, "inertia"))
+            {
+                double values[6]{};
+                const char* names[6] = {"ixx", "ixy", "ixz", "iyy", "iyz", "izz"};
+                for (int i = 0; i < 6; ++i)
+                    if (!jsonNeedNumber(*inertia, names[i], values[i], error, context))
+                        return false;
+
+                osg::Matrixd tensor;
+                for (int row = 0; row < 4; ++row)
+                    for (int column = 0; column < 4; ++column)
+                        tensor(row, column) = row == column ? 1.0 : 0.0;
+                tensor(0, 0) = values[0];
+                tensor(0, 1) = tensor(1, 0) = values[1];
+                tensor(0, 2) = tensor(2, 0) = values[2];
+                tensor(1, 1) = values[3];
+                tensor(1, 2) = tensor(2, 1) = values[4];
+                tensor(2, 2) = values[5];
+                body.inertia = tensor;
+                body.hasInertia = true;
+            }
+            return true;
+        }
+
+        bool parseBodiesJson(const Json& root, std::vector<BodySettings>& bodies, std::string& error)
+        {
+            const auto container = root.find("bodies");
+            if (container == root.end() || !container->is_array())
+                return fail(error, "<bodies> is missing");
+
+            for (const Json& element : *container)
+            {
+                BodySettings body;
+                if (!parseBodyJson(element, body, error)) return false;
+                bodies.push_back(std::move(body));
+            }
+            if (bodies.empty()) return fail(error, "<bodies> has no <body> elements");
+            return true;
+        }
+
+        bool parseJointJson(const Json& element, JointSettings& joint, std::string& error)
+        {
+            std::string parent;
+            std::string child;
+            if (!jsonNeedString(element, "parent", parent, error, "<joint>"))
+                return false;
+            if (!jsonNeedString(element, "child", child, error, "<joint>"))
+                return false;
+            joint.parent = parent;
+            joint.child = child;
+            const std::string context = "joint '" + joint.parent + "' -> '" + joint.child + "'";
+
+            std::string type;
+            if (!jsonNeedString(element, "type", type, error, context)) return false;
+            if (type == "sixDof") joint.type = JointType::SixDof;
+            else if (type == "hinge") joint.type = JointType::Hinge;
+            else if (type == "swingTwist") joint.type = JointType::SwingTwist;
+            else return fail(error, context + ": unknown joint type '" + type + "'");
+
+            const auto bend = element.find("bend");
+            if (bend != element.end())
+            {
+                if (!bend->is_string())
+                    return fail(error, context + ": 'bend' is not a string");
+                const std::string bendValue = bend->get<std::string>();
+                if (bendValue == "forward") joint.bend = HingeBend::Forward;
+                else if (bendValue == "backward") joint.bend = HingeBend::Backward;
+                else return fail(error, context + ": unknown bend direction '" + bendValue + "'");
+            }
+
+            const Json* limits = jsonObject(element, "limits");
+            if (!limits) return fail(error, context + ": element <limits> is missing");
+            const std::string where = context + "/<limits>";
+
+            switch (joint.type)
+            {
+            case JointType::SixDof:
+                return jsonNeedNumber(*limits, "flexionMin", joint.flexionMin, error, where) &&
+                       jsonNeedNumber(*limits, "flexionMax", joint.flexionMax, error, where) &&
+                       jsonNeedNumber(*limits, "lateralMin", joint.lateralMin, error, where) &&
+                       jsonNeedNumber(*limits, "lateralMax", joint.lateralMax, error, where) &&
+                       jsonNeedNumber(*limits, "twistMin", joint.twistMin, error, where) &&
+                       jsonNeedNumber(*limits, "twistMax", joint.twistMax, error, where);
+            case JointType::Hinge:
+                return jsonNeedNumber(*limits, "min", joint.hingeMin, error, where) &&
+                       jsonNeedNumber(*limits, "max", joint.hingeMax, error, where);
+            case JointType::SwingTwist:
+            default:
+                return jsonNeedNumber(*limits, "swingHalfAngle", joint.swingHalfAngle, error, where) &&
+                       jsonNeedNumber(*limits, "twistMin", joint.twistMin, error, where) &&
+                       jsonNeedNumber(*limits, "twistMax", joint.twistMax, error, where);
+            }
+        }
+
+        bool parseJointsJson(const Json& root, std::vector<JointSettings>& joints, std::string& error)
+        {
+            const auto container = root.find("constraints");
+            if (container == root.end() || !container->is_array())
+                return fail(error, "<constraints> is missing");
+
+            for (const Json& element : *container)
+            {
+                JointSettings joint;
+                if (!parseJointJson(element, joint, error)) return false;
+                joints.push_back(std::move(joint));
+            }
+            return true;
+        }
+
+        bool parseSelfCollisionJson(const Json& root, RagdollProfile& profile, std::string& error)
+        {
+            const auto container = root.find("selfCollision");
+            if (container == root.end()) return true;   // Необязательный раздел.
+            if (!container->is_array())
+                return fail(error, "<selfCollision> is missing");
+
+            for (const Json& element : *container)
+            {
+                std::string a;
+                std::string b;
+                if (!jsonNeedString(element, "a", a, error, "<disableCollision>"))
+                    return false;
+                if (!jsonNeedString(element, "b", b, error, "<disableCollision>"))
+                    return false;
+                profile.disabledCollisionPairs.emplace_back(a, b);
+            }
+            return true;
+        }
     }
 
     bool loadRagdollProfile(const std::string& path, const SkeletonAdapter& skeleton,
@@ -678,6 +1047,66 @@ namespace ragdoll
         if (!ok)
         {
             error = "loadRagdollProfile: " + message;
+            return false;
+        }
+
+        if (report) *report = reportText;
+        profile = std::move(loaded);
+        return true;
+    }
+
+    bool loadRagdollProfileJson(const std::string& path, const SkeletonAdapter& skeleton,
+                                RagdollProfile& profile, std::string& error, std::string* report)
+    {
+        error.clear();
+
+        std::ifstream input(path, std::ios::binary);
+        if (!input)
+        {
+            error = "loadRagdollProfileJson: cannot read '" + path + "'";
+            return false;
+        }
+
+        nlohmann::json document;
+        try
+        {
+            document = nlohmann::json::parse(input);
+        }
+        catch (const nlohmann::json::exception&)
+        {
+            error = "loadRagdollProfileJson: cannot parse '" + path + "'";
+            return false;
+        }
+
+        const nlohmann::json* root = nullptr;
+        if (document.is_object())
+        {
+            const auto found = document.find("ragdollProfile");
+            if (found != document.end() && found->is_object()) root = &*found;
+        }
+        if (root == nullptr)
+        {
+            error = "loadRagdollProfileJson: <ragdollProfile>: root element is missing";
+            return false;
+        }
+
+        RagdollProfile loaded;
+        std::string message;
+        std::string reportText;
+        bool ok = parseRootJson(*root, loaded, message) &&
+                 parseWorldJson(*root, loaded.world, message) &&
+                 parseBodiesJson(*root, loaded.bodies, message) &&
+                 parseJointsJson(*root, loaded.joints, message) &&
+                 parseSelfCollisionJson(*root, loaded, message) &&
+                 validateBodies(loaded, message) &&
+                 validateJoints(loaded, message) &&
+                 deriveFromBindPose(loaded, skeleton, message);
+
+        if (ok && loaded.world.massStabilizationEnabled) correctMasses(loaded, reportText);
+
+        if (!ok)
+        {
+            error = "loadRagdollProfileJson: " + message;
             return false;
         }
 

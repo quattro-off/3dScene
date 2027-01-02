@@ -144,12 +144,15 @@ namespace app::worlddraw
     // Цвета прокси по категориям; выделение — glscene::Orange.
     glscene::Color proxyColor(const wos::WorldObject& object);
 
-    // Фигура прокси: заливка solid; wire — каркас поверх (выделение).
-    void drawProxy(glscene::Renderer& renderer, const ProxyShape& proxy, const glscene::Color& solid,
+    // Фигура прокси: заливка solid и/или каркас wire (выделение); любой может быть нулём.
+    void drawProxy(glscene::Renderer& renderer, const ProxyShape& proxy, const glscene::Color* solid,
                    const glscene::Color* wire);
 
     // Объект прокси; selected — оранжевый каркас.
     void drawObject(glscene::Renderer& renderer, const wos::WorldObject& object, bool selected);
+
+    // Только оранжевый каркас выделения (для объектов, рисуемых моделью).
+    void drawSelectionWire(glscene::Renderer& renderer, const wos::WorldObject& object);
 
     // Подпись имени над объектом (выделенный объект).
     void drawObjectLabel(glscene::Renderer& renderer, const wos::WorldObject& object,

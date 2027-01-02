@@ -50,6 +50,16 @@ public:
     // Возвращает false, если файл не открылся или его структура некорректна.
     bool load(const ed::string& file_name);
 
+    /* ------------------------------------------------------------------
+     *  Загрузка скелета из JSON-файла — дубль load() для skeleton.json.
+     * ------------------------------------------------------------------*/
+    // Структура повторяет COLLADA-путь load(): COLLADA >
+    // library_visual_scenes > visual_scene > node; каждый узел — объект с
+    // id/name/sid/type, массивом matrix (16 чисел) и массивом node (дети).
+    // Рекурсия — только в детей с type == "JOINT", как в load().
+    // При повторном вызове заменяет ранее загруженный скелет.
+    bool loadJson(const ed::string& file_name);
+
 private:   
 
     /* ------------------------------------------------------------------
@@ -77,5 +87,10 @@ private:
     // прочитан, структура некорректна или есть нечисловые данные: текст причины в
     // error, skeleton пуст и его следует отбросить.
     bool loadSkeletonFile(const char* file_name, Skeleton& skeleton, std::string& error);
+
+    // Дубль loadSkeletonFile для JSON-файла (skeleton.json): та же проверка
+    // корректности (пустой скелет / нечисловые данные отбрасываются),
+    // загрузка через Skeleton::loadJson.
+    bool loadSkeletonJsonFile(const char* file_name, Skeleton& skeleton, std::string& error);
 
 } // namespace osg

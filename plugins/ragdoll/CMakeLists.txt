@@ -79,6 +79,7 @@ if(SCENE3D_BUILD_TESTS)
         tests/testSkeletonMapping.cpp
         tests/testSkeletonAdapter.cpp
         tests/testProfileLoader.cpp
+        tests/testProfileLoaderJson.cpp
         tests/testPhysicsBackend.cpp
         tests/testConstraintFactory.cpp
     )

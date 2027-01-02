@@ -740,9 +740,10 @@ namespace glscene
             AddLineVertex(b, a, vertex);
         }
 
-        // Сетка в плоскости y = 0 с центром в начале координат: slices ячеек
-        // на сторону, ячейка spacing × spacing. Как DrawGrid в raylib.
-        void DrawGrid(int slices, float spacing)
+        // Сетка в плоскости y = height (по умолчанию 0) с центром в начале
+        // координат: slices ячеек на сторону, ячейка spacing × spacing. Как DrawGrid
+        // в raylib. height — высота пола сцены (floor_height, Classes § 12.13).
+        void DrawGrid(int slices, float spacing, float height = 0.0f)
         {
             if (slices <= 0 || !(spacing > 0.0f))
                 return;
@@ -754,8 +755,8 @@ namespace glscene
             {
                 const Color color = i == 0 ? detail::kGridAxis : detail::kGridLine;
                 const float x = static_cast<float>(i) * spacing;
-                DrawLine(osg::Vec3d(x, 0.0, -half), osg::Vec3d(x, 0.0, half), color);
-                DrawLine(osg::Vec3d(-half, 0.0, x), osg::Vec3d(half, 0.0, x), color);
+                DrawLine(osg::Vec3d(x, height, -half), osg::Vec3d(x, height, half), color);
+                DrawLine(osg::Vec3d(-half, height, x), osg::Vec3d(half, height, x), color);
             }
         }
 

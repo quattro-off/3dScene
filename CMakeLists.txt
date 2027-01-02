@@ -8,12 +8,14 @@ option(SCENE3D_BUILD_TESTS "Build the scene3d_tests console target" ON)
 option(SCENE3D_BUILD_RAGDOLL "Build the ragdoll plugin targets (ragdoll_core, ragdoll_plugin, ragdoll_tests)" ON)
 option(SCENE3D_BUILD_ANIMATION "Build the animation subsystem (animation_core) and the Animation editor tab" ON)
 # Плагин персонажа (plugins/character): персонаж с ружьём, решатель камеры и фасад
-# Player; цели character_core и character_tests. С ним собирается второй
-# исполняемый файл scene3d_editor - та же сцена в игровом режиме (цикл игрока,
-# source/scene3d_editor.cpp). OFF - только scene3d: сцена скелета с орбитальной
-# камерой.
-option(SCENE3D_BUILD_CHARACTER "Build the character plugin and the scene3d_editor game-mode app" ON)
-option(SCENE3D_BUILD_WOS "Build the World Object System core (wos_core) and its tests" ON)
+# Player; цели character_core и character_tests. С ним (и при SCENE3D_BUILD_WOS)
+# собирается второй исполняемый файл scene3d_editor - редактор World Object
+# System (source/scene3d_editor.cpp): игрок в нём - персонаж плагина. OFF - только
+# scene3d: сцена скелета с орбитальной камерой.
+option(SCENE3D_BUILD_CHARACTER "Build the character plugin; with SCENE3D_BUILD_WOS also the scene3d_editor WOS editor app" ON)
+# Система объектов мира (plugins/wos): wos_core, wos_tests и редактор
+# scene3d_editor (GUI WOS, файлы сцен scenes/).
+option(SCENE3D_BUILD_WOS "Build the World Object System core (wos_core), its tests and the scene3d_editor WOS editor app" ON)
 option(SCENE3D_CTEST_LOAD_TESTS "Register ragdoll_load_tests (500 instances, Release only) in CTest; run manually otherwise" OFF)
 
 # Executables go directly into build/ (no Debug/Release subfolders), so that
